@@ -89,24 +89,27 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
       <section id="v-shop" class="view" aria-label="Shopping">
         <div class="head shop-head">
           <div class="titles">
-            <h1 class="h1">Shopping</h1>
-            <span class="label"><span class="only-phone" id="shopWeek"></span><span class="only-wide" id="shopLeftWide"></span></span>
+            <span class="label" id="shopWeek"></span>
+            <h1 class="h1" id="shopLeftN">Shopping</h1>
           </div>
-          <div class="shop-side only-phone">
-            <span class="left" id="shopLeft"></span>
-            <div class="arrows">
+          <div class="shop-side">
+            <div class="arrows only-phone">
               <button type="button" class="round" id="shopPrev" aria-label="Previous week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button>
               <button type="button" class="round" id="shopNext" aria-label="Next week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
             </div>
+            <button type="button" class="round round-ink" id="addOpen" aria-label="Add an item" aria-expanded="false" aria-controls="addForm"><svg width="20" height="20" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
           </div>
-          <form id="addForm" class="add" autocomplete="off">
+          <form id="addForm" class="add" autocomplete="off" hidden>
             <label for="addInput" class="sr">Add an item</label>
             <input id="addInput" placeholder="Add an item" maxlength="200" enterkeyhint="done">
             <button type="submit" class="add-btn" aria-label="Add">+</button>
           </form>
         </div>
-        <div id="shopList" class="shop-list"></div>
-        <button type="button" id="untickAll" class="quiet" hidden>Untick all</button>
+        <div class="pass shop-pass">
+          <div class="rail" aria-hidden="true"></div>
+          <div id="shopPips" class="pips" role="group" aria-label="Aisles"></div>
+        </div>
+        <div id="shopList" class="shop-tickets"></div>
       </section>
     </div>
 

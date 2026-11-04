@@ -306,3 +306,34 @@ test('a dinner written as just "pizza" is a pizza night; "pizza at Anna\'s" is n
   };
   assert.deepEqual(L.toppingNights('2026-W42', byKey), { pizza: 1, flammkuchen: 0 });
 });
+
+test('stepParts: amounts where an ingredient is used, timers, once per step, scaled', () => {
+  const ings = [
+    { qty: 400, unit: 'g', item: 'beef sirloin' }, { qty: 1, unit: '', item: 'red onion' },
+    { qty: 2, unit: '', item: 'tomatoes' }, { qty: null, unit: '', item: 'salt' }, { qty: 3, unit: 'cloves', item: 'garlic' },
+  ];
+  const p = L.stepParts('Sear the beef for 2 min, then the onion and tomato with the beef. Salt.', ings);
+  assert.deepEqual(p, [
+    { text: 'Sear the ' }, { amt: '400 g beef' }, { text: ' for ' }, { timer: '2 min', secs: 120 },
+    { text: ', then the ' }, { amt: '1 onion' }, { text: ' and ' }, { amt: '2 tomato' }, { text: ' with the beef. Salt.' },
+  ]);
+  const half = L.stepParts('Crush the garlic. Simmer 1-2 hours.', ings, 0.5);
+  assert.deepEqual(half, [{ text: 'Crush the ' }, { amt: '1½ cloves garlic' }, { text: '. Simmer ' }, { timer: '1-2 hours', secs: 3600 }, { text: '.' }]);
+  assert.deepEqual(L.stepParts('Rest it.', ings), [{ text: 'Rest it.' }]);
+});
+
+test('shopping: a Check line marked need is counted to buy until ticked', () => {
+  const byKey = {
+    'recipe:r': { id: 'r', title: 'Rice bowl', servings: 2, ingredients: [{ qty: 200, unit: 'g', item: 'rice', aisle: 'pasta' }, { qty: 1, unit: '', item: 'onion', aisle: 'produce' }] },
+    'day:2026-W45:mon:paul:dinner': { kind: 'recipe', recipeId: 'r', servings: 2 },
+  };
+  let list = L.shoppingList('2026-W45', byKey);
+  assert.equal(list.toBuy, 1);
+  assert.equal(list.check[0].lines[0].need, false);
+  byKey['tick:2026-W45|n:i:rice'] = { on: true };
+  list = L.shoppingList('2026-W45', byKey);
+  assert.equal(list.check[0].lines[0].need, true);
+  assert.equal(list.toBuy, 2);
+  byKey['tick:2026-W45|i:rice'] = { on: true };
+  assert.equal(L.shoppingList('2026-W45', byKey).toBuy, 1);
+});

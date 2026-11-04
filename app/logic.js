@@ -550,7 +550,9 @@
       for (const [aisle, name] of AISLES) {
         const ls = listed.filter((l) => l.aisle === aisle && inIt(l)).map((l) => {
           const t = byKey['tick:' + week + '|' + l.key];
-          return { key: l.key, name: l.name, qty: l.extraId ? l.qtyText : sumText(l.parts), on: !!(t && t.on), extraId: l.extraId || null, dishes: l.dishes };
+          // A Check line marked "need it" (tick 'n:<key>') is bought like the rest; its tick then means bought.
+          const n = byKey['tick:' + week + '|n:' + l.key];
+          return { key: l.key, name: l.name, qty: l.extraId ? l.qtyText : sumText(l.parts), on: !!(t && t.on), need: !!(n && n.on), extraId: l.extraId || null, dishes: l.dishes };
         }).sort((a, b) => a.name.localeCompare(b.name));
         if (ls.length) groups.push({ aisle, name, lines: ls });
       }
@@ -559,13 +561,58 @@
     const buy = section((l) => !!l.extraId || !PANTRY.includes(l.aisle));
     const check = section((l) => !l.extraId && PANTRY.includes(l.aisle));
     for (const g of buy) for (const l of g.lines) { total++; if (!l.on) { left++; toBuy++; } }
-    for (const g of check) for (const l of g.lines) { total++; if (!l.on) left++; }
+    for (const g of check) for (const l of g.lines) { total++; if (!l.on) { left++; if (l.need) toBuy++; } }
     // Days with a dinner planned, in either plan.
     const dinners = weekDays(week).filter((d) => PEOPLE.some((p) => byKey['day:' + mealId(d.id, p, 'dinner')])).length;
     return { groups: buy.concat(check), buy, check, staples, left, total, toBuy, dishes, dinners };
   }
 
+  /* A method step in parts, so the page can show amounts and timers where they are used:
+   * "Sear the beef for 2 min" -> [{ text: 'Sear the ' }, { amt: '400 g beef' }, { text: ' for ' },
+   * { timer: '2 min', secs: 120 }]. An ingredient is found by its name, or by one of its longer
+   * words ("beef" for "beef sirloin"), once per step; one without an amount stays plain text. */
+  const TIMER_RE = /(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|to)\s*\d+(?:[.,]\d+)?)?\s*(minutes?|mins?|hours?|hrs?|hr|seconds?|secs?)\b/gi;
+  function stepParts(text, ingredients, factor = 1) {
+    const s = String(text || '');
+    const hits = []; // [start, end, part]
+    const free = (a, b) => hits.every(([x, y]) => b <= x || a >= y);
+    const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    for (const g of ingredients || []) {
+      if (g.qty == null || !g.item) continue;
+      const item = String(g.item).toLowerCase().trim();
+      const words = item.split(/\s+/).filter((w) => w.length >= 4).reverse();
+      for (const w of [item, ...words.filter((w) => w !== item)]) {
+        const stem = w.replace(/(es|s)$/, '');
+        const re = new RegExp('\\b' + esc(stem) + '(?:es|s)?\\b', 'i');
+        const m = re.exec(s);
+        if (m && free(m.index, m.index + m[0].length)) {
+          hits.push([m.index, m.index + m[0].length, { amt: amountText(scale(g.qty, factor), g.unit) + ' ' + m[0] }]);
+          break;
+        }
+      }
+    }
+    TIMER_RE.lastIndex = 0;
+    for (let m; (m = TIMER_RE.exec(s));) {
+      if (!free(m.index, m.index + m[0].length)) continue;
+      const n = parseFloat(m[1].replace(',', '.'));
+      const u = m[2].toLowerCase();
+      const secs = Math.round(n * (/^h/.test(u) ? 3600 : /^s/.test(u) ? 1 : 60));
+      if (secs > 0 && secs <= 86400) hits.push([m.index, m.index + m[0].length, { timer: m[0], secs }]);
+    }
+    hits.sort((a, b) => a[0] - b[0]);
+    const out = [];
+    let at = 0;
+    for (const [a, b, part] of hits) {
+      if (a > at) out.push({ text: s.slice(at, a) });
+      out.push(part);
+      at = b;
+    }
+    if (at < s.length) out.push({ text: s.slice(at) });
+    return out;
+  }
+
   const api = {
+    stepParts,
     AISLES, AISLE_KEYS, AISLE_NAME, guessAisle, cleanLine, titleCase,
     WEEKDAYS, DAY_NAMES, MONTHS, localDate, addDays, daysBetween, isoWeek, weekStart, weekDays, dayName, dayMonth, longDate, weekRange, dateOfDayId, dayIdOf,
     PEOPLE, PERSON_NAME, MEALS, MEAL_NAME, mealId, isOldDayId, plannedRecipes,

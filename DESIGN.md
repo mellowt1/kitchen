@@ -1,6 +1,6 @@
 ---
 name: Kitchen
-description: The pass of a restaurant kitchen, light. The week is tickets on a steel rail, a recipe is the ticket you cook from, shopping is one receipt.
+description: The pass of a restaurant kitchen, light. The week is tickets on a steel rail, a recipe is the ticket you cook from, shopping is one ticket per aisle.
 colors:
   ground: "#F1F2F0"
   paper: "#FFFFFF"
@@ -334,10 +334,16 @@ Rounded, solid and plain; they sit on the counter, not on the paper.
 - **Disabled:** half opacity, default cursor.
 
 ### Day ticket (signature)
-A white torn ticket under the rail. Day name in condensed 800 uppercase (red when it is today, with a solid red TONIGHT flag pushed right), a dashed rule, then one line per meal: the dinner in the ticket voice with servings ("× 2") right-aligned. An empty day is a dashed clip reading "Add dinner". The eighth slot is the total ticket: pale red wash, 4px radius, a 38px condensed red count, a small uppercase caption and a "things to buy" line with a drawn chevron. Tickets drop in from under the rail on load (340ms, 30ms stagger).
+A white torn ticket under the rail. Day name in condensed 800 uppercase (red when it is today, with a 3px red edge just under the rail), a dashed rule, then one line per meal: the dinner in the ticket voice with servings ("× 2") right-aligned. An empty day is a dashed clip holding only a drawn plus. Tonight's planned dinner has a ring button top right that marks it cooked: the title is struck through and the ticket goes quiet (62%), as past days do. The eighth slot is the total ticket: pale red wash, 4px radius, a 56px condensed red dinner count and, bottom right, the cart with what is left to buy.
 
-### Receipt (Shopping)
-One long torn sheet. A summary head (dinners planned, which dishes) over a 2px dashed break, then condensed section heads with a red count, aisle labels, and rows: a 22px box (basil fill when ticked), the item with the dish it is for underneath, the quantity in the hard column. Ticked items go faint and struck through. "Check you have" is a disclosure whose drawn chevron turns 90° over 220ms.
+### Aisle tickets (Shopping)
+The list is walked one ticket at a time, hung under the same rail. The rail carries one clip per ticket (the one on screen wide and graphite, done ones red; a clip is a button). First "Got these?" (what keeps: rice, tins, spices): each line has a have tick and a need cart; the line just had offers "Always", and the always-in-the-house things sit under it as dashed chips that put one back. Then one ticket per aisle of what to buy, then a Pantry ticket for what was needed. Lines carry no dish names: the item, and its quantity in the hard column. A tap draws a line through the item; a finished ticket goes quiet and the next open one slides in. Swipe sideways or use the arrows under the ticket. The header says how many are left ("14 TO GO"); a red round + opens the add field.
+
+### Recipe on the counter
+Plan it and Edit are round icons in the top bar (from the week, Change takes Plan it's place). The stepper shows a person glyph and the count, the time a clock glyph. Ingredients tap off once they are out (struck, amount faded). In the method, an ingredient's scaled amount sits where it is used, on the red wash ("400 g beef"), and a time is a graphite timer pill that counts down in red and turns basil when it is up (with a buzz). A tap on a step keeps your place: a ground fill with a 3px red edge, earlier steps at 45%. One full-width red COOK button stays above the tabs.
+
+### Motion
+Quiet, and only when something changed. 140ms presses (everything pressed scales to 96%, rows to 98.5%), 280ms moves on one ease-out curve (cubic-bezier(.2, .7, .2, 1)), no overshoot, nothing that loops. Tickets settle 6px down from the rail with a 32ms stagger when the Week opens; a switch of week or plan brings them 12px in from its side; tonight's red edge draws once after. A dinner just planned fills its clip from 96%. A strike draws left to right over 320ms. A number that changed turns over from below. The whose-plan thumb slides. Reduced motion turns all of it off.
 
 ### Chips / tags
 - **Style:** 11px uppercase semi-condensed tags. Tonight is solid red with white text at 3px; Vegetarian (basil) and out-tonight (red) are 1.5px outlined in their own colour.
@@ -380,7 +386,7 @@ A bottom sheet on the phone (16px top corners, rises 28px over 220ms), a centred
 - **Do** draw icons as SVG on a 24px grid, 1.7 stroke, round caps, `currentColor`.
 - **Do** keep small red text on paper; the counter is slightly too grey for red under 18px.
 - **Do** put a screen's small label under its heading.
-- **Do** keep every target at least 44px, and animate only on load or open, honouring reduced motion.
+- **Do** keep every target at least 44px, and animate only what changed (see Motion), honouring reduced motion.
 
 ### Don't:
 - **Don't** use black, near-black blocks or dark panels; the owner found the darker first version too dark.

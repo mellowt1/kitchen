@@ -31,6 +31,10 @@
   --torn: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--zz) 100%;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
+  /* Motion: quiet. Short, eased out, never past the mark, never looping. */
+  --out: cubic-bezier(.2, .7, .2, 1);
+  --dur-press: 140ms;
+  --dur-move: 280ms;
 }
 
 * { box-sizing: border-box; }
@@ -56,7 +60,7 @@ a:hover { color: #1F4A27; }
 
 /* Paper tears at the bottom: tickets, the recipe, the receipt, the dough sheet. The mask also
  * clips a shadow, so the tickets' shadow is a drop-shadow on the rail's grid that holds them. */
-.day, .rcard, .shop-list, .dough-rows { -webkit-mask: var(--torn); mask: var(--torn); }
+.day, .rcard, .sticket, .dough-rows { -webkit-mask: var(--torn); mask: var(--torn); }
 
 /* ---------- No code ---------- */
 .nocode { max-width: 420px; margin: 0 auto; padding: calc(80px + var(--safe-t)) 24px; font-size: 17px; line-height: 1.5; color: var(--muted); }
@@ -104,7 +108,12 @@ a:hover { color: #1F4A27; }
 .banner { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 4px; background: var(--tomato-bg); color: var(--tomato-ink); font-size: 15px; line-height: 1.35; }
 .banner .ico { color: var(--tomato); }
 .banner b { font-weight: 800; font-stretch: var(--semi); text-transform: uppercase; letter-spacing: .03em; color: var(--tomato); }
-.seg.who { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+.seg.who { position: relative; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
+/* Whose plan: one white thumb that slides to the name. */
+.seg.who::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 4px); border-radius: 9px; background: var(--paper); box-shadow: 0 1px 2px rgba(20, 21, 24, .18); transition: transform var(--dur-move) var(--out); }
+.seg.who[data-on="olivia"]::before { transform: translateX(calc(100% + 2px)); }
+.seg.who button { position: relative; transition: color var(--dur-move) var(--out); }
+.seg.who button[aria-checked="true"] { background: none; box-shadow: none; }
 .seg .dot { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 999px; background: var(--tomato); vertical-align: middle; }
 .seg.meals { margin: 0; }
 
@@ -123,7 +132,28 @@ a:hover { color: #1F4A27; }
 .day-when b { font-size: 18px; font-weight: 800; }
 .day-when span { font-size: 18px; color: var(--muted2); }
 .day.today .day-when b { color: var(--today); }
-.day-when .tk-flag { margin-left: auto; align-self: center; padding: 3px 5px 2px; border-radius: 3px; background: var(--tomato); color: #fff; font-size: 11px; letter-spacing: .08em; }
+/* Tonight: a red edge just under the rail. */
+.day.today::before { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 3px; background: var(--tomato); transform-origin: 0 50%; }
+.slot { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.slot > .day { flex-grow: 1; }
+.day.past, .day.cooked { opacity: .62; }
+.day { transition: opacity .4s ease, transform var(--dur-press) var(--out); }
+/* Tonight's dinner, cooked: a ring that fills with a tick. */
+.cook-btn {
+  position: absolute; top: 9px; right: 4px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: none;
+  display: flex; align-items: center; justify-content: center; color: var(--faint);
+  transition: color var(--dur-move) var(--out), transform var(--dur-press) var(--out);
+}
+.cook-btn .ico { stroke-width: 1.8; }
+.cook-btn.on { color: var(--basil); }
+/* A struck line draws from left to right, once, when it is struck. */
+.ttl.struck {
+  color: var(--faint);
+  background: linear-gradient(currentColor, currentColor) 0 58% / 100% 1.5px no-repeat;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+.ttl.draw { animation: draw .32s var(--out) both; }
+@keyframes draw { from { background-size: 0 1.5px; } }
 .day-what { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex-grow: 1; }
 /* One line per meal: the meal's name over what it is, servings on the right. */
 .meal { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; }
@@ -141,23 +171,28 @@ a:hover { color: #1F4A27; }
 /* An empty day is an empty clip on the rail: no paper yet. */
 .day.empty { background: transparent; border: 2px dashed #BCC1C6; -webkit-mask: none; mask: none; }
 .day.empty .day-when { border-bottom-color: transparent; }
-.day.empty .day-title::before { content: '+ '; }
-/* The eighth slot: the week's total, a dark check that opens Shopping. */
+.day-title.empty { display: flex; color: #9AA1A8; }
+.day-title.empty .ico { stroke-width: 1.8; }
+/* The eighth slot: how many dinners, and what is left to buy; it opens Shopping. */
 .tk-total {
-  display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-height: 128px; padding: 14px 12px;
+  display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; min-height: 128px; padding: 14px 14px;
   border: 0; border-radius: 4px; background: var(--tomato-bg); color: var(--tomato-ink); text-align: left;
 }
-.tk-total b { font-size: 38px; font-weight: 800; font-stretch: var(--narrow); line-height: .9; color: var(--tomato); }
-.tk-total small { display: block; margin-top: 4px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tomato-ink); }
-.tk-go { font-size: 15px; font-weight: 600; }
-.tk-go { display: inline-flex; align-items: center; gap: 2px; }
+.tk-total b { font-size: 56px; font-weight: 800; font-stretch: 65%; line-height: .8; color: var(--tomato); }
+.tk-go { display: inline-flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 800; font-stretch: var(--narrow); }
+.tk-go .ico { stroke-width: 2; }
+/* A number that changed turns over: the new one comes up from below. */
+.num { display: inline-block; overflow: hidden; vertical-align: bottom; padding-top: .08em; }
+.tick { display: inline-block; animation: turn .24s var(--out) backwards; }
+.tick2 { display: inline-block; animation: turn2 .24s var(--out) backwards; }
+@keyframes turn { from { transform: translateY(40%); opacity: 0; } }
+@keyframes turn2 { from { transform: translateY(40%); opacity: 0; } }
 
-/* ---------- Shopping: one long receipt ---------- */
+/* ---------- Shopping: one ticket per aisle, walked one at a time ---------- */
 .shop-head { flex-wrap: wrap; row-gap: 14px; }
 .shop-side { display: flex; align-items: center; gap: 10px; }
-/* The receipt says how many to buy; the phone header keeps only the week arrows. */
-.shop-side .left { display: none; }
-.left { font-size: 15px; font-weight: 700; font-stretch: var(--semi); color: var(--muted); white-space: nowrap; }
+#shopLeftN { white-space: nowrap; }
+#shopLeftN small { margin-left: 8px; font-size: 20px; letter-spacing: .02em; color: var(--muted2); }
 .add {
   flex-basis: 100%; display: flex; gap: 8px; align-items: center; padding: 4px 4px 4px 14px;
   background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; margin-top: -2px;
@@ -165,46 +200,55 @@ a:hover { color: #1F4A27; }
 .add input { flex-grow: 1; min-width: 0; min-height: 40px; border: 0; background: none; font-size: 16px; padding: 8px 0; outline: none; }
 .add input::placeholder { color: var(--muted2); }
 .add-btn { width: 44px; height: 44px; border: 0; border-radius: 9px; background: var(--tomato); color: #fff; font-size: 24px; line-height: 1; padding: 0; flex-shrink: 0; }
-.shop-list { display: flex; flex-direction: column; gap: 14px; padding: 18px 16px calc(22px + var(--zz) / 2); background: var(--paper); }
-.shop-list:has(> .empty-note:only-child) { background: transparent; padding: 0; -webkit-mask: none; mask: none; }
-.aisle { display: flex; flex-direction: column; }
-.aisle > .label { padding: 6px 0 4px; }
-.srow { display: flex; align-items: center; border-bottom: 1.5px dashed var(--row); }
-.stick {
-  flex-grow: 1; min-width: 0; display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: center;
-  min-height: 50px; padding: 0; border: 0; background: none; text-align: left; font-size: 16px;
+.add:not([hidden]) { animation: show var(--dur-move) var(--out) backwards; }
+@keyframes show { from { opacity: 0; transform: translateY(-4px); } }
+/* The rail, with a clip for each ticket: the one on screen wide, the done ones red. */
+.shop-pass { margin-bottom: -14px; }
+.pips { display: flex; justify-content: center; gap: 2px; margin-top: -5px; }
+.pip { position: relative; width: 26px; height: 34px; padding: 0; border: 0; background: none; }
+.pip::before {
+  content: ''; position: absolute; top: 0; left: 50%; width: 18px; height: 12px; margin-left: -9px; border-radius: 0 0 4px 4px; background: #B5BAC0;
+  transition: width var(--dur-move) var(--out), margin var(--dur-move) var(--out), background var(--dur-move) var(--out);
 }
-.box {
-  width: 22px; height: 22px; border-radius: 4px; border: 2px solid #7A8087; background: transparent;
-  display: flex; align-items: center; justify-content: center; color: #fff; font-size: 14px; font-weight: 800;
+.pip.on::before { width: 28px; margin-left: -14px; background: var(--steel); }
+.pip.done::before { background: var(--tomato); }
+.pip.on.done::before { background: var(--tomato-ink); }
+.shop-tickets { display: flex; flex-direction: column; gap: 14px; }
+.sticket { display: flex; flex-direction: column; padding: 16px 18px calc(24px + var(--zz) / 2); background: var(--paper); touch-action: pan-y; }
+.sticket.in-r, .sticket.in-r2 { animation: in-r var(--dur-move) var(--out) backwards; }
+.sticket.in-l, .sticket.in-l2 { animation: in-l var(--dur-move) var(--out) backwards; }
+@keyframes in-r { from { opacity: 0; transform: translateX(16px); } }
+@keyframes in-l { from { opacity: 0; transform: translateX(-16px); } }
+.st-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 2px dashed var(--dash); }
+.st-name { display: flex; align-items: center; gap: 8px; font-size: 24px; font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; letter-spacing: .02em; line-height: 1; }
+.st-name .ico { stroke-width: 2.2; }
+.st-n { font-size: 16px; font-weight: 800; font-stretch: var(--narrow); color: var(--faint); }
+.slines { display: flex; flex-direction: column; transition: opacity .4s ease; }
+.sticket.done .slines { opacity: .55; }
+.sline { display: flex; align-items: center; gap: 6px; min-height: 56px; border-bottom: 1.5px dashed var(--row); }
+.stick { flex-grow: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0; border: 0; background: none; text-align: left; }
+.sname { flex-grow: 1; min-width: 0; font-size: 18px; font-weight: 500; overflow-wrap: anywhere; }
+.sqty { flex-shrink: 0; font-size: 16px; font-weight: 800; font-stretch: 78%; color: var(--muted); text-align: right; white-space: nowrap; transition: color var(--dur-move) var(--out); }
+.stick[aria-checked="true"] .sqty, .sline.have .sqty { color: var(--dash); }
+.sline.home .sqty { margin-right: 6px; }
+.hv, .nd {
+  flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px; background: var(--ground); color: var(--ink);
+  display: flex; align-items: center; justify-content: center;
+  transition: background var(--dur-move) var(--out), color var(--dur-move) var(--out), transform var(--dur-press) var(--out);
 }
-.stick[aria-checked="true"] .box { border-color: var(--basil); background: var(--basil); }
-.stick[aria-checked="true"] .sname { color: var(--faint); text-decoration: line-through; }
-.sname { overflow-wrap: anywhere; font-weight: 500; }
-.sqty { font-size: 15px; font-weight: 700; font-stretch: var(--semi); color: var(--muted); text-align: right; }
-.sdel { width: 44px; height: 44px; margin-right: -10px; border: 0; background: none; color: var(--muted2); font-size: 22px; padding: 0; flex-shrink: 0; }
-.always { min-height: 44px; padding: 0 0 0 12px; border: 0; background: none; flex-shrink: 0; white-space: nowrap; font-size: 14px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
+.hv .ico { stroke-width: 2.4; }
+.nd { color: var(--tomato); }
+.hv.on { background: var(--ink); color: #fff; }
+.nd.on { background: var(--tomato); color: #fff; }
+.always { min-height: 44px; padding: 0 6px; border: 0; background: none; flex-shrink: 0; white-space: nowrap; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
+.sdel { width: 40px; height: 44px; margin-right: -10px; border: 0; background: none; color: var(--faint); padding: 0; flex-shrink: 0; }
+/* What is always in the house: small chips under Got these?, a tap puts one back on the list. */
+.staples { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 14px; }
+.staple { min-height: 36px; padding: 0 12px; border: 1.5px dashed var(--dash); border-radius: 999px; background: none; color: var(--muted2); font-size: 14px; }
+.tnav { display: flex; justify-content: space-between; }
+.alldone { display: flex; align-items: center; justify-content: space-between; color: var(--basil); animation: show var(--dur-move) var(--out) backwards; }
+.alldone > .ico { width: 40px; height: 40px; stroke-width: 2.4; }
 .empty-note { margin: 0; padding: 18px 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
-.sname small.sfor { display: block; margin-top: 1px; font-size: 13px; font-weight: 400; color: var(--muted2); }
-.stick[aria-checked="true"] .sfor { text-decoration: none; color: var(--faint); }
-/* The receipt's head: what the order is for. */
-.shop-sum { margin: 0 0 2px; padding: 0 0 14px; border-bottom: 2px dashed var(--dash); font-size: 15px; line-height: 1.45; color: var(--muted); }
-.shop-sum b { font-weight: 700; color: var(--ink); }
-.sum-n { display: block; font-size: 22px; font-weight: 800; font-stretch: var(--narrow); letter-spacing: .01em; text-transform: uppercase; color: var(--ink); margin-bottom: 2px; }
-.sec { display: flex; flex-direction: column; gap: 14px; }
-.sec-h { display: flex; align-items: baseline; gap: 10px; margin: 6px 0 -6px; font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; font-size: 26px; line-height: 1; color: var(--ink); }
-.sec-n { font-size: 16px; font-weight: 800; color: var(--tomato); }
-.sec-check { padding-top: 8px; border-top: 2px dashed var(--dash); }
-.sec-check > summary { list-style: none; cursor: pointer; min-height: 44px; align-items: center; margin: 0; }
-.sec-check > summary::-webkit-details-marker { display: none; }
-.sec-check > summary::after, .method summary::after { content: ''; width: 22px; height: 22px; margin-left: auto; background: var(--muted2); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 5.5L16 12l-6.5 6.5'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9.5 5.5L16 12l-6.5 6.5'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform 220ms cubic-bezier(.2, .8, .2, 1); }
-.sec-check[open] > summary::after, .method[open] summary::after { transform: rotate(90deg); }
-.sec-check[open] { gap: 14px; }
-.sec-note { margin: -6px 0 6px; font-size: 14px; line-height: 1.45; color: var(--muted); }
-.staples { display: flex; flex-direction: column; }
-.staples > .label { padding: 6px 0 4px; }
-.staple { display: flex; align-items: center; justify-content: space-between; min-height: 44px; border-bottom: 1.5px dashed var(--row); font-size: 16px; color: var(--muted); }
-.staple .quiet { font-size: 14px; }
 
 /* ---------- Buttons ---------- */
 .btn { min-height: 50px; padding: 0 22px; border-radius: 12px; font-size: 16px; font-weight: 700; border: 0; }
@@ -290,6 +334,32 @@ a:hover { color: #1F4A27; }
 .steps li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; font-size: 17px; line-height: 1.5; }
 .steps .n { font-weight: 800; font-stretch: var(--narrow); font-size: 24px; line-height: 1.05; color: var(--tomato); }
 .notes { margin: 0; font-size: 16px; line-height: 1.5; white-space: pre-line; color: var(--muted); }
+.day-bar .grow { flex-grow: 1; }
+.srv { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; font-size: 18px; font-weight: 800; font-stretch: var(--narrow); }
+.srv .ico, .rtime .ico { stroke-width: 2.2; }
+.rtime { display: inline-flex; align-items: center; gap: 5px; }
+/* An ingredient taps off once it is out; a step taps on to keep your place. */
+.ings-tap li { display: block; padding: 0; }
+.ings-tap button { display: grid; grid-template-columns: 5.6em minmax(0, 1fr); gap: 14px; width: 100%; padding: 10px 0; border: 0; background: none; text-align: left; font-size: 17px; line-height: 1.3; }
+.ings-tap .q { transition: color var(--dur-move) var(--out); }
+.ings-tap button[aria-pressed="true"] .q { color: var(--dash); }
+.steps-tap { gap: 4px; }
+.steps-tap li { margin: 0 -10px 0 -8px; padding: 9px 10px 9px 8px; border-radius: 6px; cursor: pointer; transition: background var(--dur-move) var(--out), box-shadow var(--dur-move) var(--out), opacity var(--dur-move) var(--out); }
+.steps-tap li.at { background: var(--ground); box-shadow: inset 3px 0 0 var(--tomato); }
+.steps-tap li.past { opacity: .45; }
+/* Amounts where they are used, and times that start a timer. */
+.amt { font-weight: 700; background: var(--tomato-bg); color: var(--tomato-ink); border-radius: 4px; padding: 1px 5px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.tmr {
+  display: inline-flex; align-items: center; gap: 5px; vertical-align: 1px; min-height: 30px; padding: 0 11px 0 9px; border: 0; border-radius: 999px;
+  background: var(--steel); color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
+  transition: background var(--dur-move) var(--out), transform var(--dur-press) var(--out);
+}
+.tmr.run { background: var(--tomato); }
+.tmr.up { background: var(--basil); }
+.cook-cta {
+  position: sticky; bottom: calc(96px + var(--safe-b)); z-index: 5; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px;
+  font-size: 20px; font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; letter-spacing: .05em; box-shadow: 0 6px 18px rgba(210, 58, 47, .25);
+}
 .confirm { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 4px; background: var(--tomato-bg); color: var(--tomato-ink); font-size: 15px; line-height: 1.4; }
 .confirm .actions .btn { min-height: 44px; }
 
@@ -452,13 +522,7 @@ a:hover { color: #1F4A27; }
   .tk-total { display: none; }
   .tickets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-  .shop-head { flex-wrap: nowrap; }
-  .add { flex-basis: auto; width: 260px; margin: 0; }
-  .shop-list { display: block; columns: 2; column-gap: 28px; }
-  .aisle { break-inside: avoid; margin-bottom: 8px; }
-  .aisle > .label { padding: 8px 0 2px; }
-  .stick { min-height: 44px; font-size: 15px; }
-  .shop-list .empty-note { column-span: all; }
+  .add { flex-basis: 100%; }
 
   .view.narrow { max-width: 760px; width: 100%; margin: 0 auto; }
   .dough-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
@@ -468,19 +532,38 @@ a:hover { color: #1F4A27; }
   .sheet { position: relative; width: 480px; max-height: 84vh; border-radius: 16px; padding: 26px 24px 24px; }
   .picks { max-height: 320px; }
   .toast { bottom: 32px; }
+  .cook-cta { bottom: 24px; }
   .cook-page { max-width: 760px; margin: 0 auto; width: 100%; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .sheet { animation: rise .22s cubic-bezier(.2, .8, .2, 1); }
   @keyframes rise { from { transform: translateY(28px); opacity: 0; } to { transform: none; opacity: 1; } }
-  /* A ticket being put on the rail drops in from under it. */
-  .tickets.drop > * { animation: hang .34s cubic-bezier(.16, 1, .3, 1) both; }
-  .tickets.drop > :nth-child(2) { animation-delay: .03s; } .tickets.drop > :nth-child(3) { animation-delay: .06s; }
-  .tickets.drop > :nth-child(4) { animation-delay: .09s; } .tickets.drop > :nth-child(5) { animation-delay: .12s; }
-  .tickets.drop > :nth-child(6) { animation-delay: .15s; } .tickets.drop > :nth-child(7) { animation-delay: .18s; }
-  .tickets.drop > :nth-child(8) { animation-delay: .21s; }
-  @keyframes hang { from { transform: translateY(-14px); opacity: 0; } to { transform: none; opacity: 1; } }
+  /* The tickets settle down from the rail, a few pixels, one just after the other; a switch of
+   * week or plan brings them in from its side. Tonight's red edge draws once they are in. */
+  .tickets.drop > * { animation: hang .34s var(--out) backwards; }
+  .tickets.drop.from-r > * { animation-name: from-r; }
+  .tickets.drop.from-l > * { animation-name: from-l; }
+  .tickets.drop > :nth-child(2) { animation-delay: 32ms; } .tickets.drop > :nth-child(3) { animation-delay: 64ms; }
+  .tickets.drop > :nth-child(4) { animation-delay: 96ms; } .tickets.drop > :nth-child(5) { animation-delay: 128ms; }
+  .tickets.drop > :nth-child(6) { animation-delay: 160ms; } .tickets.drop > :nth-child(7) { animation-delay: 192ms; }
+  .tickets.drop > :nth-child(8) { animation-delay: 224ms; }
+  @keyframes hang { from { transform: translateY(-6px); opacity: 0; } }
+  @keyframes from-r { from { transform: translateX(12px); opacity: 0; } }
+  @keyframes from-l { from { transform: translateX(-12px); opacity: 0; } }
+  .tickets.drop .day.today::before { animation: edge .45s var(--out) .42s backwards; }
+  @keyframes edge { from { transform: scaleX(0); } }
+  /* A dinner just planned: its paper fills the empty clip. */
+  .slot.fresh { animation: fill var(--dur-move) var(--out) backwards; }
+  @keyframes fill { from { opacity: 0; transform: scale(.96); } }
+  /* Anything pressed gives a little and comes back. */
+  .day, .tk-total, .round, .btn, .stick, .pip, .hv, .nd, .cook-btn, .tmr, .ings-tap button, .seg button, .tab, .staple { transition: transform var(--dur-press) var(--out), opacity .4s ease, background var(--dur-move) var(--out), color var(--dur-move) var(--out); }
+  .day:active, .tk-total:active, .round:active, .btn:active, .pip:active, .hv:active, .nd:active, .cook-btn:active, .tmr:active, .seg button:active, .tab:active, .staple:active { transform: scale(.96); }
+  .stick:active, .ings-tap button:active { transform: scale(.985); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ttl.draw, .tick, .tick2, .sticket, .alldone, .add:not([hidden]) { animation: none !important; }
+  .seg.who::before { transition: none; }
 }
 @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
   .sheet { animation: pop .16s ease-out; }

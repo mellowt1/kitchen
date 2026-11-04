@@ -189,6 +189,7 @@
     ui.tab = t;
     saveUi();
     renderTabs();
+    if (t === 'week') { railWeek = ''; renderWeek(); } // the tickets settle on the rail again
     window.scrollTo(0, 0);
     holdSpy = 0; // a glide still under way ends here
     spy(); // back on Recipes at the top: the index marks the first page
@@ -196,15 +197,33 @@
 
   /* ---------- Week ---------- */
   let railWeek = ''; // the week whose tickets are on the rail; a new one drops them in again
+  let railFrom = ''; // 'l' or 'r': the side a switch of week or plan came from
+  let railFilled = new Set(); // days with a dinner at the last draw of this rail
+  let railCounts = null; // [dinners, to buy] at the last draw, to tick a changed number over
+  let flip = 0; // alternates an animation's name so the same one runs again
+  let justCooked = ''; // the day just marked cooked: its line draws through once
+  let dropTimer = 0;
   // What a ticket says on its right: "× 2" for servings, "2 pizzas" as it is.
   const sideText = (side) => (/^\d+$/.test(side) ? '× ' + side : side);
+  // Cooked is a tick on the week, 'c:<day>:<who>:<meal>', so it needs nothing new on the Worker.
+  const cookedId = (mealId) => mealId.slice(0, mealId.indexOf(':')) + '|c:' + mealId.slice(mealId.indexOf(':') + 1);
+  const isCooked = (mealId) => !!(db[keyOf('tick', cookedId(mealId))] || {}).on;
+  const ICON = {
+    plus: '<svg width="22" height="22" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    cart: '<svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-cart"/></svg>',
+    check: '<svg width="20" height="20" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    cooked: '<svg width="22" height="22" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8 5.4-5.5"/></svg>',
+  };
   function renderWeek() {
     const week = weekAt(weekOffset);
     const t = today();
-    $('weekLabel').innerHTML = `Week ${weekNum(week)}<span class="only-wide">, ${esc(L.weekRange(week))}</span>`;
-    $('weekTitle').textContent = weekOffset === 0 ? 'This week' : weekOffset === 1 ? 'Next week' : weekOffset === -1 ? 'Last week' : L.weekRange(week);
+    $('weekLabel').textContent = L.weekRange(week);
+    $('weekTitle').textContent = 'Week ' + weekNum(week);
     $('thisWeek').hidden = weekOffset === 0;
+    $('whoSeg').dataset.on = ui.who;
     for (const b of document.querySelectorAll('[data-who]')) b.setAttribute('aria-checked', String(b.dataset.who === ui.who));
+    const sameRail = railWeek === week + ui.who;
+    const filled = new Set();
     // Dinner always shows; breakfast and lunch only once one is planned.
     $('days').innerHTML = L.weekDays(week).map((d) => {
       const isToday = d.date === t;
@@ -216,27 +235,45 @@
       const views = meals.map((m) => dayView(L.mealId(d.id, ui.who, m)));
       // A ticket on the rail: the meal's name over what it is once there is more than dinner;
       // recipe titles without their bracket, so they fit half the width.
+      const dinnerId = L.mealId(d.id, ui.who, 'dinner');
+      const cooked = isCooked(dinnerId);
       const lines = meals.map((m, i) => {
         const v = views[i];
         const title = v.cls ? v.title : L.shortTitle(v.title);
+        // An empty dinner is an empty clip: just a plus, its name for the screen reader.
+        const what = v.cls === 'empty' ? `<span class="day-title empty"><span class="sr">${esc(title)}</span>${ICON.plus}</span>`
+          : `<span class="day-title${v.cls ? ' ' + v.cls : ''}"><span class="ttl${m === 'dinner' && cooked ? ' struck' + (justCooked === dinnerId ? ' draw' : '') : ''}">${esc(title)}</span></span>`;
         return `<span class="meal meal-${m}${named ? '' : ' solo'}" data-m="${m}">${named ? `<span class="meal-name">${L.MEAL_NAME[m]}</span>` : ''}`
-          + `<span class="meal-what"><span class="day-title${v.cls ? ' ' + v.cls : ''}">${esc(title)}</span>${v.veg ? VEG : ''}`
+          + `<span class="meal-what">${what}${v.veg ? VEG : ''}`
           + `${m === 'dinner' && out ? `<span class="away">${esc(out)}</span>` : ''}</span>`
           + `<span class="day-side"><span class="srv">${esc(sideText(v.side))}</span></span></span>`;
       });
       const empty = views.every((v) => v.cls === 'empty');
-      const said = meals.map((m, i) => L.MEAL_NAME[m] + ' ' + views[i].title).join(', ') + (out ? ', ' + out : '');
-      return `<button type="button" class="day${isToday ? ' today' : ''}${empty ? ' empty' : ''}" data-day="${d.id}"${isToday ? ' aria-current="date"' : ''} aria-label="${esc(d.name + ' ' + d.dayNum + ': ' + said)}">`
-        + `<span class="day-when"><b>${d.short}</b><span>${d.dayNum}</span>${isToday ? '<span class="tk-flag" aria-hidden="true">Tonight</span>' : ''}</span>`
+      if (!empty) filled.add(d.id);
+      const fresh = sameRail && !empty && !railFilled.has(d.id);
+      const past = d.date < t && !empty;
+      const said = meals.map((m, i) => L.MEAL_NAME[m] + ' ' + views[i].title).join(', ') + (out ? ', ' + out : '') + (cooked ? ', cooked' : '');
+      // Tonight's dinner, once planned, can be marked cooked (and unmarked) from its ticket.
+      const canCook = isToday && dayRec(dinnerId);
+      return `<div class="slot${fresh ? ' fresh' : ''}"><button type="button" class="day${isToday ? ' today' : ''}${empty ? ' empty' : ''}${past ? ' past' : ''}${cooked ? ' cooked' : ''}" data-day="${d.id}"${isToday ? ' aria-current="date"' : ''} aria-label="${esc(d.name + ' ' + d.dayNum + ': ' + said)}">`
+        + `<span class="day-when"><b>${d.short}</b><span>${d.dayNum}</span></span>`
         + `<span class="day-what">${lines.join('')}</span>`
-        + '</button>';
+        + '</button>'
+        + (canCook ? `<button type="button" class="cook-btn${cooked ? ' on' : ''}" data-cooked="${dinnerId}" aria-pressed="${cooked}" aria-label="Cooked">${ICON.cooked}</button>` : '')
+        + '</div>';
     }).join('')
-      + totalTicket(week);
-    if (railWeek !== week + ui.who) {
+      + totalTicket(week, sameRail);
+    railFilled = filled;
+    if (!sameRail) {
       railWeek = week + ui.who;
-      $('days').classList.remove('drop');
+      $('days').classList.remove('drop', 'from-l', 'from-r');
       void $('days').offsetWidth; // start the drop again
       $('days').classList.add('drop');
+      if (railFrom) $('days').classList.add('from-' + railFrom);
+      railFrom = '';
+      // Once they are in, a redraw (a sync, a tick) leaves the tickets where they are.
+      clearTimeout(dropTimer);
+      dropTimer = setTimeout(() => $('days').classList.remove('drop', 'from-l', 'from-r'), 700);
     }
     const due = L.mixDueToday(pizzaNights(), dough().gf, t);
     $('mixBanner').hidden = !due;
@@ -245,11 +282,17 @@
 
   // The eighth slot on the rail: the week's total, which opens Shopping (on a laptop the list
   // is beside the week, so it hides there).
-  function totalTicket(week) {
+  // The number, the cart and what is left to buy; a number that changed ticks over.
+  function totalTicket(week, sameRail) {
     const list = L.shoppingList(week, db);
     const n = L.weekDays(week).filter((d) => dayRec(L.mealId(d.id, ui.who, 'dinner'))).length;
-    const buy = list.total ? (list.toBuy ? plural(list.toBuy, 'thing', 'things') + ' to buy' : 'All bought') : 'Shopping';
-    return `<button type="button" class="tk-total" data-goshop><span><b>${n}</b><small>${n === 1 ? 'dinner' : 'dinners'} for ${esc(L.PERSON_NAME[ui.who])}</small></span><span class="tk-go">${esc(buy)}<svg width="18" height="18" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></span></button>`;
+    const was = sameRail ? railCounts : null;
+    railCounts = [n, list.toBuy];
+    const tick = (i) => (was && was[i] !== railCounts[i] ? ` tick${flip % 2 ? '' : '2'}` : '');
+    if (was && (was[0] !== n || was[1] !== list.toBuy)) flip++;
+    const said = plural(n, 'dinner', 'dinners') + ' for ' + L.PERSON_NAME[ui.who] + '. ' + (list.total ? (list.toBuy ? list.toBuy + ' to buy' : 'All bought') : 'Shopping');
+    return `<button type="button" class="tk-total" data-goshop aria-label="${esc(said)}"><b class="num"><span class="${tick(0)}">${n}</span></b>`
+      + `<span class="tk-go">${ICON.cart}<span class="num"><span class="${tick(1)}">${list.total && !list.toBuy ? '✓' : list.toBuy || ''}</span></span></span></button>`;
   }
 
   /* ---------- Sheet ---------- */
@@ -483,68 +526,152 @@
   }
 
   /* ---------- Shopping ---------- */
-  const andList = (xs) => (xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' and ' + xs[xs.length - 1]);
 
-  // To buy lines carry the dish they are for; Check you have lines carry "Always have" instead
-  // (a staple stops being listed every week), away from the tick on the lines bought every week.
-  function shopLineHtml(l, withDishes) {
-    const dishes = withDishes && l.dishes.length ? `<small class="sfor">${esc(l.dishes.join(' · '))}</small>` : '';
-    return `<div class="srow"><button type="button" class="stick" role="checkbox" aria-checked="${l.on}" data-tick="${esc(l.key)}"><span class="box">${l.on ? '✓' : ''}</span><span class="sname">${esc(l.name)}${dishes}</span><span class="sqty">${esc(l.qty)}</span></button>`
-      + (l.extraId
-        ? `<button type="button" class="sdel" data-delx="${l.extraId}" aria-label="Remove ${esc(l.name)}"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>`
-        : withDishes ? ''
-        : `<button type="button" class="always" data-staple="${esc(l.key)}" data-name="${esc(l.name)}" aria-label="Always have ${esc(l.name)}: stop listing it">Always have</button>`)
+  /* One ticket per aisle, walked one at a time: first "Got these?" (what keeps: rice, tins,
+   * spices; have it, or need it), then each aisle of what to buy, then the pantry things that
+   * were needed. A tap draws a line through; a finished ticket goes quiet and the next one
+   * comes in. */
+  let shopTicket = ''; // the ticket on screen, by key
+  let shopShown = ''; // the ticket at the last draw, so only a change slides in
+  let shopFrom = 'r';
+  let justTicked = ''; // the line just ticked: its line draws through once
+  let lastHad = ''; // the Got these? line marked had last
+  let shopLeftWas = null;
+
+  function shopTickets(list) {
+    const out = [];
+    const check = list.check.flatMap((g) => g.lines);
+    if (check.length || list.staples.length) out.push({ key: 'home', name: 'Got these?', home: true, lines: check, done: check.every((l) => l.on || l.need) });
+    for (const g of list.buy) out.push({ key: g.aisle, name: g.name, lines: g.lines, done: g.lines.every((l) => l.on) });
+    const need = check.filter((l) => l.need);
+    if (need.length) out.push({ key: 'need', name: 'Pantry', lines: need, done: need.every((l) => l.on) });
+    return out;
+  }
+
+  function shopLineHtml(l, home) {
+    const struck = home ? l.on && !l.need : l.on;
+    const name = `<span class="sname"><span class="ttl${struck ? ' struck' + (justTicked === l.key ? ' draw' : '') : ''}">${esc(l.name)}</span></span><span class="sqty">${esc(l.qty)}</span>`;
+    if (home) {
+      const have = l.on && !l.need;
+      return `<div class="sline home${have ? ' have' : ''}">${name}`
+        // "Always" (stop listing it every week) only on the line just marked had, not on every one.
+        + (have && !l.extraId && lastHad === l.key ? `<button type="button" class="always" data-staple="${esc(l.key)}" data-name="${esc(l.name)}" aria-label="Always have ${esc(l.name)}: stop listing it">Always</button>` : '')
+        + `<button type="button" class="hv${have ? ' on' : ''}" data-have="${esc(l.key)}" aria-pressed="${have}" aria-label="Have ${esc(l.name)}">${ICON.check}</button>`
+        + `<button type="button" class="nd${l.need ? ' on' : ''}" data-need="${esc(l.key)}" aria-pressed="${l.need}" aria-label="Need ${esc(l.name)}">${ICON.cart}</button></div>`;
+    }
+    return `<div class="sline"><button type="button" class="stick" role="checkbox" aria-checked="${l.on}" data-tick="${esc(l.key)}">${name}</button>`
+      + (l.extraId ? `<button type="button" class="sdel" data-delx="${l.extraId}" aria-label="Remove ${esc(l.name)}"><svg width="18" height="18" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>` : '')
       + '</div>';
   }
-  const aislesHtml = (groups, withDishes) => groups.map((g) => `<div class="aisle"><span class="label">${esc(g.name)}</span>`
-    + g.lines.map((l) => shopLineHtml(l, withDishes)).join('') + '</div>').join('');
-  const countLeft = (groups) => groups.reduce((n, g) => n + g.lines.filter((l) => !l.on).length, 0);
 
-  // To buy on top, with the dish each item is for; Check you have folded below it (rice, tins,
-  // spices: look at home first); the staples last, by name only, each with Put back.
   function renderShop() {
     const week = weekAt(weekOffset);
     const list = L.shoppingList(week, db);
-    $('shopWeek').textContent = 'Week ' + weekNum(week) + (weekOffset === 1 ? ', next week' : weekOffset === -1 ? ', last week' : '');
-    const said = list.total ? (list.toBuy ? list.toBuy + ' to buy' : 'All bought') : '';
-    $('shopLeft').textContent = said;
-    $('shopLeftWide').textContent = said || 'Week ' + weekNum(week);
-    $('untickAll').hidden = list.left === list.total;
-    if (!list.total && !list.staples.length) {
-      $('shopList').innerHTML = '<p class="empty-note">Nothing to buy yet. Plan a recipe in the week, or add an item above.</p>';
+    const tickets = shopTickets(list);
+    $('shopWeek').textContent = 'Week ' + weekNum(week);
+    const n = list.left;
+    const changed = shopLeftWas !== null && shopLeftWas !== n;
+    if (changed) flip++;
+    shopLeftWas = n;
+    $('shopLeftN').innerHTML = !list.total ? 'Shopping'
+      : n ? `<span class="num"><span class="${changed ? 'tick' + (flip % 2 ? '' : '2') : ''}">${n}</span></span><small>to go</small>` : 'All got';
+    if (!tickets.length) {
+      $('shopPips').innerHTML = '';
+      $('shopList').innerHTML = '<p class="empty-note">Nothing to buy yet. Plan a recipe in the week, or add an item.</p>';
+      shopShown = '';
       return;
     }
-    const sum = list.dishes.length
-      ? `<p class="shop-sum"><span class="sum-n">${plural(list.dinners, 'dinner', 'dinners')} planned</span>For ${andList(list.dishes.map((d) => `<b>${esc(d)}</b>`))}.</p>`
+    let at = tickets.findIndex((x) => x.key === shopTicket);
+    if (at < 0) { at = tickets.findIndex((x) => !x.done); if (at < 0) at = 0; }
+    const tk = tickets[at];
+    shopTicket = tk.key;
+    $('shopPips').innerHTML = tickets.map((x, i) => `<button type="button" class="pip${i === at ? ' on' : ''}${x.done ? ' done' : ''}" data-ticket="${x.key}" aria-label="${esc(x.name)}${x.done ? ', done' : ''}"${i === at ? ' aria-current="true"' : ''}></button>`).join('');
+    const all = list.total > 0 && list.left === 0;
+    const slide = shopShown && shopShown !== tk.key ? ` in-${shopFrom}${flip % 2 ? '' : '2'}` : '';
+    shopShown = tk.key;
+    const handled = tk.lines.filter((l) => (tk.home ? l.on || l.need : l.on)).length;
+    const staples = tk.home && list.staples.length
+      ? `<div class="staples" aria-label="Always in the house">${list.staples.map((x) => `<button type="button" class="staple" data-unstaple="${esc(x.key)}" data-name="${esc(x.name)}" aria-label="Put ${esc(x.name)} back on the list">${esc(x.name)}</button>`).join('')}</div>`
       : '';
-    const buyLeft = countLeft(list.buy);
-    const checkLeft = countLeft(list.check);
-    const buy = list.buy.length
-      ? `<section class="sec"><h2 class="sec-h">To buy<span class="sec-n">${buyLeft || 'Done'}</span></h2>${aislesHtml(list.buy, true)}</section>`
-      : '';
-    const staples = list.staples.length
-      ? `<div class="staples"><span class="label">Always in the house</span>${list.staples.map((x) => `<div class="staple"><span>${esc(x.name)}</span><button type="button" class="quiet" data-unstaple="${esc(x.key)}" data-name="${esc(x.name)}">Put back</button></div>`).join('')}</div>`
-      : '';
-    const check = list.check.length || staples
-      ? `<details class="sec sec-check" id="checkSec"${ui.checkOpen ? ' open' : ''}><summary class="sec-h">Check you have<span class="sec-n">${list.check.length ? checkLeft || 'Done' : ''}</span></summary>`
-        + (list.check.length ? '<p class="sec-note">Rice, tins, spices and sauces. Tick what is already at home; Always have stops listing it every week.</p>' : '')
-        + aislesHtml(list.check, false) + staples + '</details>'
-      : '';
-    $('shopList').innerHTML = sum + buy + check;
+    $('shopList').innerHTML = (all
+      ? `<div class="alldone">${ICON.check}<button type="button" class="round" data-untick aria-label="Untick all"><svg width="20" height="20" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5"/></svg></button></div>`
+      : '')
+      + `<div class="sticket${tk.done ? ' done' : ''}${slide}" id="sticket">`
+      + `<div class="st-head"><span class="st-name">${tk.home ? '<svg width="18" height="18" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 11l8-6 8 6v8.5a.5.5 0 0 1-.5.5h-15a.5.5 0 0 1-.5-.5z"/></svg>' : ''}${esc(tk.name)}</span><span class="st-n">${handled}/${tk.lines.length}</span></div>`
+      + `<div class="slines">${tk.lines.map((l) => shopLineHtml(l, tk.home)).join('')}</div>${staples}</div>`
+      + (tickets.length > 1
+        ? `<div class="tnav"><button type="button" class="round" data-tgo="-1" aria-label="Previous aisle"${at === 0 ? ' disabled' : ''}><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button>`
+          + `<button type="button" class="round" data-tgo="1" aria-label="Next aisle"${at === tickets.length - 1 ? ' disabled' : ''}><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></button></div>`
+        : '');
+  }
+
+  function goTicket(key, from) {
+    if (key === shopTicket) return;
+    shopFrom = from;
+    shopTicket = key;
+    flip++;
+    renderShop();
+  }
+  function stepTicket(by) {
+    const tickets = shopTickets(L.shoppingList(weekAt(weekOffset), db));
+    const at = tickets.findIndex((x) => x.key === shopTicket);
+    const to = tickets[at + by];
+    if (to) goTicket(to.key, by > 0 ? 'r' : 'l');
+  }
+  // Once the ticket on screen is all done, the next open one comes in after a moment.
+  let nextTimer = 0;
+  function nextIfDone() {
+    clearTimeout(nextTimer);
+    const tickets = shopTickets(L.shoppingList(weekAt(weekOffset), db));
+    const cur = tickets.find((x) => x.key === shopTicket);
+    if (!cur || !cur.done) return;
+    nextTimer = setTimeout(() => {
+      const now = shopTickets(L.shoppingList(weekAt(weekOffset), db));
+      const at = now.findIndex((x) => x.key === shopTicket);
+      if (at < 0 || !now[at].done) return;
+      const next = now.slice(at + 1).find((x) => !x.done) || now.find((x) => !x.done);
+      if (next) goTicket(next.key, now.indexOf(next) > at ? 'r' : 'l');
+    }, 700);
   }
 
   function tick(key) {
     const week = weekAt(weekOffset);
     const id = week + '|' + key;
     const cur = db[keyOf('tick', id)];
-    put('tick', { id, on: !(cur && cur.on) });
+    const on = !(cur && cur.on);
+    justTicked = on ? key : '';
+    put('tick', { id, on });
+    justTicked = '';
+    nextIfDone();
+  }
+  // A Check line: have it (ticked) or need it (bought with the rest, from the Pantry ticket).
+  function haveLine(key, need) {
+    const week = weekAt(weekOffset);
+    const t = db[keyOf('tick', week + '|' + key)];
+    const n = db[keyOf('tick', week + '|n:' + key)];
+    const isNeed = !!(n && n.on);
+    const isHave = !!(t && t.on) && !isNeed;
+    const ops = need
+      ? [upsertOp('tick', { id: week + '|n:' + key, on: !isNeed }), upsertOp('tick', { id: week + '|' + key, on: false })]
+      : [upsertOp('tick', { id: week + '|' + key, on: !isHave }), upsertOp('tick', { id: week + '|n:' + key, on: false })];
+    justTicked = !need && !isHave ? key : '';
+    lastHad = justTicked;
+    enqueue(ops);
+    justTicked = '';
+    nextIfDone();
   }
 
   function untickAll() {
     const week = weekAt(weekOffset);
     const list = L.shoppingList(week, db);
     const ops = [];
-    for (const g of list.groups) for (const l of g.lines) if (l.on) ops.push(upsertOp('tick', { id: week + '|' + l.key, on: false }));
+    for (const g of list.groups) {
+      for (const l of g.lines) {
+        if (l.on) ops.push(upsertOp('tick', { id: week + '|' + l.key, on: false }));
+        if (l.need) ops.push(upsertOp('tick', { id: week + '|n:' + l.key, on: false }));
+      }
+    }
+    shopTicket = '';
     if (ops.length) enqueue(ops);
   }
 
@@ -587,6 +714,7 @@
     fromDay = { day, meal, recipeId: rec.recipeId };
     openRecipe = rec.recipeId;
     openServings = rec.servings || 0;
+    srvWas = 0;
     confirmDelete = false;
     renderRecipes();
     recipeScreen('view');
@@ -790,29 +918,98 @@
   const ingsHtml = (r, factor) => L.ingredientGroups(r.ingredients).map((sec) => (sec.group ? `<h3 class="ing-sub">${esc(sec.group)}</h3>` : '')
     + '<ul class="ings">' + sec.items.map((g) => `<li><span class="q">${esc(L.amountText(L.scale(g.qty, factor), g.unit))}</span><span>${esc(g.item)}</span></li>`).join('') + '</ul>').join('');
 
+  /* The recipe on the counter: tap an ingredient once it is out, tap a step to keep your place;
+   * amounts show inside the steps where they are used, and a time in a step is a timer. These
+   * marks are for this visit only. */
+  const ingOut = new Map(); // recipe id -> Set of ingredient indexes that are out
+  const stepAt = new Map(); // recipe id -> the step being cooked
+  let justOut = -1; // the ingredient just tapped: its line draws through once
+  const timers = new Map(); // 'recipe:step:part' -> { end, secs, done }
+  let timerTick = 0;
+  const clock = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  function timerText(key, label) {
+    const t = timers.get(key);
+    if (!t) return label;
+    if (t.done) return '0:00';
+    return clock(Math.max(0, Math.ceil((t.end - Date.now()) / 1000)));
+  }
+  function runTimers() {
+    clearInterval(timerTick);
+    if (![...timers.values()].some((t) => !t.done)) return;
+    timerTick = setInterval(() => {
+      for (const [key, t] of timers) {
+        if (t.done) continue;
+        if (Date.now() >= t.end) {
+          t.done = true;
+          if (navigator.vibrate) navigator.vibrate([200, 120, 200]);
+          toast(`${t.label} is up.`);
+        }
+      }
+      for (const b of document.querySelectorAll('[data-tmr]')) {
+        const t = timers.get(b.dataset.tmr);
+        b.querySelector('.tmr-t').textContent = timerText(b.dataset.tmr, b.dataset.label);
+        b.classList.toggle('run', !!t && !t.done);
+        b.classList.toggle('up', !!t && t.done);
+      }
+      if (![...timers.values()].some((t) => !t.done)) clearInterval(timerTick);
+    }, 250);
+  }
+  const PLAY = '<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>';
+  function stepHtml(r, s, i, factor, at) {
+    const parts = L.stepParts(s, r.ingredients, factor).map((p, j) => {
+      if (p.amt) return `<b class="amt">${esc(p.amt)}</b>`;
+      if (p.timer) {
+        const key = r.id + ':' + i + ':' + j;
+        const t = timers.get(key);
+        return `<button type="button" class="tmr${t && !t.done ? ' run' : ''}${t && t.done ? ' up' : ''}" data-tmr="${key}" data-secs="${p.secs}" data-label="${esc(p.timer)}" aria-label="Timer ${esc(p.timer)}">${PLAY}<span class="tmr-t">${esc(timerText(key, p.timer))}</span></button>`;
+      }
+      return esc(p.text);
+    }).join('');
+    return `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}"><span class="n">${i + 1}</span><span>${parts}</span></li>`;
+  }
+  // Ingredients you can tap off, in their sections; the cook screen keeps the plain list.
+  function ingsTapHtml(r, factor) {
+    const out = ingOut.get(r.id) || new Set();
+    let i = 0;
+    return L.ingredientGroups(r.ingredients).map((sec) => (sec.group ? `<h3 class="ing-sub">${esc(sec.group)}</h3>` : '')
+      + '<ul class="ings ings-tap">' + sec.items.map((g) => {
+        const k = r.ingredients.indexOf(g) >= 0 ? r.ingredients.indexOf(g) : i;
+        i++;
+        const on = out.has(k);
+        return `<li><button type="button" data-ing="${k}" aria-pressed="${on}"><span class="q">${esc(L.amountText(L.scale(g.qty, factor), g.unit))}</span><span><span class="ttl${on ? ' struck' + (justOut === k ? ' draw' : '') : ''}">${esc(g.item)}</span></span></button></li>`;
+      }).join('') + '</ul>').join('');
+  }
+  const PERSON = '<svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/></svg>';
+  const CLOCK = '<svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+  let srvWas = 0;
+
   function renderRecipeView(r) {
     const n = openServings || r.servings;
     const factor = n / r.servings;
-    const ings = ingsHtml(r, factor);
-    const steps = r.steps.map((s, i) => `<li><span class="n">${i + 1}</span><span>${esc(s)}</span></li>`).join('');
+    const ings = ingsTapHtml(r, factor);
+    const at = stepAt.has(r.id) ? stepAt.get(r.id) : -1;
+    const steps = r.steps.map((s, i) => stepHtml(r, s, i, factor, at)).join('');
     const fd = dayRecipeOpen() ? fromDay : null;
+    const srvTick = srvWas && srvWas !== n ? ` tick${flip % 2 ? '' : '2'}` : '';
+    if (srvTick) flip++;
+    srvWas = n;
+    // From the week the meal is already planned: Change takes Plan it's place.
+    const icons = (fd ? '' : '<button type="button" class="round" data-planit aria-label="Plan it"><svg width="20" height="20" viewBox="0 0 24 24" class="ico" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M12 12.5v5M9.5 15h5"/></svg></button>')
+      + '<button type="button" class="round" data-edit aria-label="Edit"><svg width="19" height="19" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>';
     $('recipeView').innerHTML = '<div class="detail">'
       + (fd
-        ? `<div class="day-bar"><button type="button" class="round" data-back aria-label="Back to the week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button><span class="day-bar-what">${esc(L.dayName(L.dateOfDayId(fd.day)))}'s ${fd.meal}</span><button type="button" class="btn btn-line btn-mid" data-change>Change</button></div>`
-        : '<button type="button" class="round" data-back aria-label="Back to recipes"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button>')
+        ? `<div class="day-bar"><button type="button" class="round" data-back aria-label="Back to the week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button><span class="day-bar-what">${esc(L.dayName(L.dateOfDayId(fd.day)))}'s ${fd.meal}</span><button type="button" class="btn btn-line btn-mid" data-change>Change</button>${icons}</div>`
+        : `<div class="day-bar"><button type="button" class="round" data-back aria-label="Back to recipes"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button><span class="grow"></span>${icons}</div>`)
       + '<div class="rcard">'
       + (r.veg ? VEG : '')
       // The name in big letters; what is in its brackets ("Peruvian Beef Stir-Fry") under it.
       + `<h1>${esc(L.shortTitle(r.title))}</h1>${/\((.+?)\)/.test(r.title) ? `<p class="h1-sub">${esc(r.title.match(/\((.+?)\)/)[1])}</p>` : ''}`
-      + `<div class="rmeta-row"><div class="stepper"><button type="button" data-rsrv="-1" aria-label="Fewer servings">−</button><span>${n}</span><button type="button" data-rsrv="1" aria-label="More servings">+</button></div><span>servings</span>${r.time ? `<span>${esc(r.time)}</span>` : ''}</div>`
+      + `<div class="rmeta-row"><div class="stepper"><button type="button" data-rsrv="-1" aria-label="Fewer servings">−</button><span class="srv" aria-label="${plural(n, 'serving', 'servings')}">${PERSON}<span class="num"><span class="${srvTick}">${n}</span></span></span><button type="button" data-rsrv="1" aria-label="More servings">+</button></div>${r.time ? `<span class="rtime">${CLOCK}${esc(r.time)}</span>` : ''}</div>`
       + (ings ? `<span class="label">Ingredients</span>${ings}` : '')
-      + (steps ? `<span class="label">Method</span><ol class="steps">${steps}</ol>` : '')
+      + (steps ? `<span class="label">Method</span><ol class="steps steps-tap">${steps}</ol>` : '')
       + (r.notes ? `<span class="label">Notes</span><p class="notes">${esc(r.notes)}</p>` : '')
       + '</div>'
-      + '<div class="actions">'
-      + (r.steps.length ? '<button type="button" class="btn btn-red grow" data-cook>Cook</button>' : '')
-      + `<button type="button" class="btn ${r.steps.length ? 'btn-soft' : 'btn-red'} grow" data-planit>Plan it</button>`
-      + '<button type="button" class="btn btn-line" data-edit>Edit</button></div>'
+      + (r.steps.length ? `<button type="button" class="btn btn-red cook-cta" data-cook>${PLAY.replace(/12/g, '16')}Cook</button>` : '')
       + (confirmDelete
         ? `<div class="confirm" role="alert"><span>Delete ${esc(r.title)} for good? Days it is planned on keep its name.</span><div class="actions"><button type="button" class="btn btn-red grow" data-delyes>Delete</button><button type="button" class="btn btn-line" data-delno>Keep it</button></div></div>`
         : '<button type="button" class="link-red" data-del>Delete this recipe</button>')
@@ -867,6 +1064,7 @@
   function showRecipe(id) {
     openRecipe = id;
     openServings = 0;
+    srvWas = 0;
     confirmDelete = false;
     renderRecipes();
     recipeScreen('view');
@@ -889,6 +1087,32 @@
     const s = e.target.closest('[data-rsrv]');
     if (s) {
       openServings = Math.min(50, Math.max(1, (openServings || r.servings) + Number(s.dataset.rsrv)));
+      renderRecipeView(r);
+      return;
+    }
+    const tm = e.target.closest('[data-tmr]');
+    if (tm) {
+      const t = timers.get(tm.dataset.tmr);
+      if (t && !t.done) timers.delete(tm.dataset.tmr); // a second tap stops it
+      else timers.set(tm.dataset.tmr, { end: Date.now() + Number(tm.dataset.secs) * 1000, secs: Number(tm.dataset.secs), label: tm.dataset.label, done: false });
+      renderRecipeView(r);
+      runTimers();
+      return;
+    }
+    const ing = e.target.closest('[data-ing]');
+    if (ing) {
+      const k = Number(ing.dataset.ing);
+      const out = ingOut.get(r.id) || new Set();
+      if (out.has(k)) out.delete(k); else { out.add(k); justOut = k; }
+      ingOut.set(r.id, out);
+      renderRecipeView(r);
+      justOut = -1;
+      return;
+    }
+    const step = e.target.closest('[data-step]');
+    if (step) {
+      const i = Number(step.dataset.step);
+      stepAt.set(r.id, stepAt.get(r.id) === i ? -1 : i);
       renderRecipeView(r);
       return;
     }
@@ -1359,15 +1583,25 @@
     const tabBtn = e.target.closest('[data-tab]');
     if (tabBtn) { setTab(tabBtn.dataset.tab); return; }
   });
-  $('prevWeek').addEventListener('click', () => { weekOffset--; renderWeek(); renderShop(); });
-  $('nextWeek').addEventListener('click', () => { weekOffset++; renderWeek(); renderShop(); });
-  $('thisWeek').addEventListener('click', () => { weekOffset = 0; renderWeek(); renderShop(); });
-  // The shopping list follows the same week as the Week tab.
-  $('shopPrev').addEventListener('click', () => { weekOffset--; renderWeek(); renderShop(); });
-  $('shopNext').addEventListener('click', () => { weekOffset++; renderWeek(); renderShop(); });
+  // A new week comes in from the side it lies on; the shopping list follows the same week.
+  const goWeek = (by) => {
+    const to = by ? weekOffset + by : 0;
+    if (to === weekOffset) return;
+    railFrom = to > weekOffset ? 'r' : 'l';
+    weekOffset = to;
+    shopTicket = '';
+    renderWeek();
+    renderShop();
+  };
+  $('prevWeek').addEventListener('click', () => goWeek(-1));
+  $('nextWeek').addEventListener('click', () => goWeek(1));
+  $('thisWeek').addEventListener('click', () => goWeek(0));
+  $('shopPrev').addEventListener('click', () => goWeek(-1));
+  $('shopNext').addEventListener('click', () => goWeek(1));
   $('whoSeg').addEventListener('click', (e) => {
     const b = e.target.closest('[data-who]');
     if (!b || b.dataset.who === ui.who) return;
+    railFrom = L.PEOPLE.indexOf(b.dataset.who) > L.PEOPLE.indexOf(ui.who) ? 'r' : 'l';
     ui.who = b.dataset.who;
     saveUi();
     renderWeek();
@@ -1375,6 +1609,15 @@
   // A meal with a recipe opens the recipe; anything else opens the sheet to plan it.
   $('days').addEventListener('click', (e) => {
     if (e.target.closest('[data-goshop]')) { setTab('shop'); return; }
+    const ck = e.target.closest('[data-cooked]');
+    if (ck) {
+      const id = ck.dataset.cooked;
+      const on = !isCooked(id);
+      justCooked = on ? id : '';
+      put('tick', { id: cookedId(id), on });
+      justCooked = '';
+      return;
+    }
     const b = e.target.closest('[data-day]');
     if (!b) return;
     const line = e.target.closest('[data-m]');
@@ -1409,6 +1652,18 @@
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('cook').hidden) keepAwake(true); });
 
   $('addForm').addEventListener('submit', addExtra);
+  $('addOpen').addEventListener('click', () => {
+    const f = $('addForm');
+    f.hidden = !f.hidden;
+    $('addOpen').setAttribute('aria-expanded', String(!f.hidden));
+    if (!f.hidden) $('addInput').focus();
+  });
+  $('shopPips').addEventListener('click', (e) => {
+    const p = e.target.closest('[data-ticket]');
+    if (!p) return;
+    const keys = [...$('shopPips').children].map((b) => b.dataset.ticket);
+    goTicket(p.dataset.ticket, keys.indexOf(p.dataset.ticket) > keys.indexOf(shopTicket) ? 'r' : 'l');
+  });
   $('shopList').addEventListener('click', (e) => {
     const del = e.target.closest('[data-delx]');
     if (del) { removeExtra(del.dataset.delx); return; }
@@ -1416,16 +1671,27 @@
     if (st1) { setStaple(st1.dataset.staple, st1.dataset.name, true); return; }
     const st0 = e.target.closest('[data-unstaple]');
     if (st0) { setStaple(st0.dataset.unstaple, st0.dataset.name, false); return; }
+    const hv = e.target.closest('[data-have]');
+    if (hv) { haveLine(hv.dataset.have, false); return; }
+    const nd = e.target.closest('[data-need]');
+    if (nd) { haveLine(nd.dataset.need, true); return; }
+    const go = e.target.closest('[data-tgo]');
+    if (go) { stepTicket(Number(go.dataset.tgo)); return; }
+    if (e.target.closest('[data-untick]')) { untickAll(); return; }
     const t = e.target.closest('[data-tick]');
     if (t) tick(t.dataset.tick);
   });
-  $('untickAll').addEventListener('click', untickAll);
-  // The list is drawn anew on every sync, so Check you have remembers whether it is open.
-  $('shopList').addEventListener('toggle', (e) => {
-    if (e.target.id !== 'checkSec') return;
-    ui.checkOpen = e.target.open;
-    saveUi();
-  }, true);
+  // A sideways swipe on the ticket walks to the next or the previous aisle.
+  let swipe = null;
+  $('shopList').addEventListener('pointerdown', (e) => { if (e.target.closest('#sticket')) swipe = { x: e.clientX, y: e.clientY }; });
+  $('shopList').addEventListener('pointerup', (e) => {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x;
+    const dy = e.clientY - swipe.y;
+    swipe = null;
+    if (Math.abs(dx) > 60 && Math.abs(dy) < 40) stepTicket(dx < 0 ? 1 : -1);
+  });
+  $('shopList').addEventListener('pointercancel', () => { swipe = null; });
 
   $('findRecipe').addEventListener('input', renderRecipes);
   for (const id of ['bookPages', 'recipeFound']) {
