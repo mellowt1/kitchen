@@ -204,6 +204,36 @@
   let flip = 0; // alternates an animation's name so the same one runs again
   let justCooked = ''; // the day just marked cooked: its line draws through once
   let dropTimer = 0;
+  let quietRail = false; // back from a recipe: the tickets stay put, one of them is the morph's end
+
+  /* A ticket you tap turns into the recipe, and the recipe back into its ticket: a blank sheet
+   * of paper grows from the one to the other while the new screen fades in under it. (Not view
+   * transitions: WebKit crashed snapshotting the torn paper.) */
+  const canMorph = () => !!Element.prototype.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function morph(from, update, to) {
+    const a = from && from.getBoundingClientRect();
+    update();
+    if (!canMorph() || !a || !a.width) return;
+    const el = to();
+    if (!el) return;
+    const b = el.getBoundingClientRect();
+    const top = Math.max(b.top, 0);
+    const h = Math.min(b.bottom, innerHeight) - top;
+    if (h <= 0) return;
+    const at = (r, y, hh) => ({ left: r.left + 'px', top: y + 'px', width: r.width + 'px', height: hh + 'px' });
+    const ghost = document.createElement('div');
+    ghost.className = 'ghost';
+    ghost.setAttribute('aria-hidden', 'true');
+    document.body.append(ghost);
+    const run = ghost.animate([
+      { ...at(a, a.top, a.height), opacity: 1 },
+      { ...at(b, top, h), opacity: 1, offset: 0.75 },
+      { ...at(b, top, h), opacity: 0 },
+    ], { duration: 400, easing: 'cubic-bezier(.2, .7, .2, 1)' });
+    el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], { duration: 400, easing: 'ease-out' });
+    run.onfinish = run.oncancel = () => ghost.remove();
+  }
+  const recipeCard = () => document.querySelector('#recipeView .rcard');
   // What a ticket says on its right: "× 2" for servings, "2 pizzas" as it is.
   const sideText = (side) => (/^\d+$/.test(side) ? '× ' + side : side);
   // Cooked is a tick on the week, 'c:<day>:<who>:<meal>', so it needs nothing new on the Worker.
@@ -265,7 +295,8 @@
     }).join('')
       + totalTicket(week, sameRail);
     railFilled = filled;
-    if (!sameRail) {
+    if (!sameRail && quietRail) { railWeek = week + ui.who; quietRail = false; }
+    if (!sameRail && railWeek !== week + ui.who) {
       railWeek = week + ui.who;
       $('days').classList.remove('drop', 'from-l', 'from-r');
       void $('days').offsetWidth; // start the drop again
@@ -300,8 +331,18 @@
   let sheet = null; // { kind, ... }
   let sheetOpener = null;
 
+  // Overlays slide away instead of vanishing: 'closing' plays the way out, then it is hidden.
+  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function leave(el, ms, done) {
+    if (reduced()) { done(); return 0; }
+    el.classList.add('closing');
+    return setTimeout(() => { el.classList.remove('closing'); done(); }, ms);
+  }
+  let sheetOut = 0;
   function openSheet(state, html) {
     if (!undoFn) hideToast(); // a plain note would sit over the sheet; one with Undo stays
+    clearTimeout(sheetOut);
+    $('sheet').classList.remove('closing');
     sheet = state;
     sheetOpener = document.activeElement;
     $('sheetBody').innerHTML = html;
@@ -311,8 +352,7 @@
   function closeSheet() {
     if (!sheet) return;
     sheet = null;
-    $('sheet').hidden = true;
-    $('sheetBody').innerHTML = '';
+    sheetOut = leave($('sheet'), 200, () => { $('sheet').hidden = true; $('sheetBody').innerHTML = ''; });
     if (sheetOpener && document.contains(sheetOpener)) sheetOpener.focus({ preventScroll: true });
   }
 
@@ -903,7 +943,7 @@
   function flipAgain() {
     if (ui.bookMode !== 'flip') return;
     flipSpot = true;
-    requestAnimationFrame(() => drawFlip(flipList()));
+    drawFlip(flipList());
   }
   function flipCardHtml(r) {
     const sub = /\((.+?)\)/.test(r.title) ? r.title.match(/\((.+?)\)/)[1] : '';
@@ -998,11 +1038,26 @@
     if (t.done) return '0:00';
     return clock(Math.max(0, Math.ceil((t.end - Date.now()) / 1000)));
   }
+  // Every timer pill on screen shows its own time; in Cook the soonest running one is also pinned
+  // to the top bar, so it stays in sight while you swipe on through the steps.
+  function paintTimers() {
+    for (const b of document.querySelectorAll('[data-tmr]')) {
+      const t = timers.get(b.dataset.tmr);
+      b.querySelector('.tmr-t').textContent = timerText(b.dataset.tmr, b.dataset.label);
+      b.classList.toggle('run', !!t && !t.done);
+      b.classList.toggle('up', !!t && t.done);
+    }
+    const pin = $('cookClock');
+    if (!pin) return;
+    const soon = [...timers.entries()].filter(([, t]) => !t.done).sort((a, b) => a[1].end - b[1].end)[0];
+    pin.hidden = !soon;
+    if (soon) pin.innerHTML = `${PLAY}${clock(Math.max(0, Math.ceil((soon[1].end - Date.now()) / 1000)))}`;
+  }
   function runTimers() {
     clearInterval(timerTick);
     if (![...timers.values()].some((t) => !t.done)) return;
     timerTick = setInterval(() => {
-      for (const [key, t] of timers) {
+      for (const [, t] of timers) {
         if (t.done) continue;
         if (Date.now() >= t.end) {
           t.done = true;
@@ -1010,18 +1065,24 @@
           toast(`${t.label} is up.`);
         }
       }
-      for (const b of document.querySelectorAll('[data-tmr]')) {
-        const t = timers.get(b.dataset.tmr);
-        b.querySelector('.tmr-t').textContent = timerText(b.dataset.tmr, b.dataset.label);
-        b.classList.toggle('run', !!t && !t.done);
-        b.classList.toggle('up', !!t && t.done);
-      }
+      paintTimers();
       if (![...timers.values()].some((t) => !t.done)) clearInterval(timerTick);
     }, 250);
   }
+  // A tap starts a timer; a second tap on a running one stops it.
+  function toggleTimer(b) {
+    const t = timers.get(b.dataset.tmr);
+    if (t && !t.done) timers.delete(b.dataset.tmr);
+    else timers.set(b.dataset.tmr, { end: Date.now() + Number(b.dataset.secs) * 1000, secs: Number(b.dataset.secs), label: b.dataset.label, done: false });
+    paintTimers();
+    runTimers();
+  }
   const PLAY = '<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>';
   function stepHtml(r, s, i, factor, at) {
-    const parts = L.stepParts(s, r.ingredients, factor).map((p, j) => {
+    return `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}"><span class="n">${i + 1}</span><span>${partsHtml(r, s, i, factor)}</span></li>`;
+  }
+  function partsHtml(r, s, i, factor) {
+    return L.stepParts(s, r.ingredients, factor).map((p, j) => {
       if (p.amt) return `<b class="amt">${esc(p.amt)}</b>`;
       if (p.timer) {
         const key = r.id + ':' + i + ':' + j;
@@ -1030,7 +1091,6 @@
       }
       return esc(p.text);
     }).join('');
-    return `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}"><span class="n">${i + 1}</span><span>${parts}</span></li>`;
   }
   // Ingredients you can tap off, in their sections; the cook screen keeps the plain list.
   function ingsTapHtml(r, factor) {
@@ -1093,14 +1153,20 @@
       else if (!on && wake) { await wake.release(); wake = null; }
     } catch (err) { wake = null; }
   }
+  let cookOut = 0;
   function openCook(r, n) {
     const steps = r.steps;
+    const factor = n / r.servings;
     const next = (i) => (i < steps.length ? `<p class="cook-next">Next: ${i + 1}. ${esc(steps[i].length > 70 ? steps[i].slice(0, 68).trim() + '…' : steps[i])}</p>` : '');
+    clearTimeout(cookOut);
+    $('cook').classList.remove('closing');
+    // Amounts and timers as on the recipe; a timer started there is still running here.
     $('cook').innerHTML = '<div class="cook-top">'
-      + `<button type="button" class="round" data-cookx aria-label="Close"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button><span class="cook-title" id="cookTitle">${esc(L.shortTitle(r.title))}</span><span class="cook-at" id="cookAt"></span></div>`
+      + `<button type="button" class="round" data-cookx aria-label="Close"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button><span class="cook-title" id="cookTitle">${esc(L.shortTitle(r.title))}</span>`
+      + '<span class="cook-clock" id="cookClock" aria-live="off" hidden></span><span class="cook-at" id="cookAt"></span></div>'
       + '<div class="cook-pages" id="cookPages">'
-      + `<section class="cook-page"><span class="label">Get ready</span>${ingsHtml(r, n / r.servings) || '<p class="cook-text">No ingredients written down.</p>'}${next(0)}</section>`
-      + steps.map((t, i) => `<section class="cook-page"><span class="cook-n" aria-hidden="true">${i + 1}</span><p class="cook-text"><span class="sr">Step ${i + 1} of ${steps.length}: </span>${esc(t)}</p>`
+      + `<section class="cook-page"><span class="label">Get ready</span>${ingsHtml(r, factor) || '<p class="cook-text">No ingredients written down.</p>'}${next(0)}</section>`
+      + steps.map((t, i) => `<section class="cook-page"><span class="cook-n" aria-hidden="true">${i + 1}</span><p class="cook-text"><span class="sr">Step ${i + 1} of ${steps.length}: </span>${partsHtml(r, t, i, factor)}</p>`
         + (i === steps.length - 1 ? '<button type="button" class="btn btn-ink cook-done" data-cookx>Done</button>' : next(i + 1)) + '</section>').join('')
       + '</div>';
     cookOpener = document.activeElement;
@@ -1109,12 +1175,13 @@
     $('cook').hidden = false;
     $('cook').focus({ preventScroll: true });
     keepAwake(true);
+    paintTimers();
+    runTimers();
   }
   function closeCook() {
-    if ($('cook').hidden) return;
-    $('cook').hidden = true;
-    $('cook').innerHTML = '';
+    if ($('cook').hidden || $('cook').classList.contains('closing')) return;
     keepAwake(false);
+    cookOut = leave($('cook'), 220, () => { $('cook').hidden = true; $('cook').innerHTML = ''; });
     if (cookOpener && document.contains(cookOpener)) cookOpener.focus({ preventScroll: true });
   }
   function cookSpot() {
@@ -1139,8 +1206,16 @@
     const r = recipe(openRecipe);
     if (!r) return;
     if (e.target.closest('[data-back]')) {
-      if (dayRecipeOpen()) backToWeek();
-      else { openRecipe = null; recipeScreen('home'); }
+      // The recipe folds back into the ticket it came from: a day on the rail, a flip ticket or a list row.
+      const card = recipeCard();
+      if (dayRecipeOpen()) {
+        const day = fromDay.day;
+        morph(card, () => { if (canMorph()) quietRail = true; backToWeek(); }, () => document.querySelector(`.day[data-day="${day}"]`));
+      } else {
+        const id = r.id;
+        morph(card, () => { openRecipe = null; recipeScreen('home'); },
+          () => (ui.bookMode === 'flip' ? document.querySelector(`.fcard[data-recipe="${id}"]`) : document.querySelector(`#recipesHome .entry[data-recipe="${id}"]`)));
+      }
       return;
     }
     if (e.target.closest('[data-change]') && dayRecipeOpen()) {
@@ -1156,14 +1231,7 @@
       return;
     }
     const tm = e.target.closest('[data-tmr]');
-    if (tm) {
-      const t = timers.get(tm.dataset.tmr);
-      if (t && !t.done) timers.delete(tm.dataset.tmr); // a second tap stops it
-      else timers.set(tm.dataset.tmr, { end: Date.now() + Number(tm.dataset.secs) * 1000, secs: Number(tm.dataset.secs), label: tm.dataset.label, done: false });
-      renderRecipeView(r);
-      runTimers();
-      return;
-    }
+    if (tm) { toggleTimer(tm); return; }
     const ing = e.target.closest('[data-ing]');
     if (ing) {
       const k = Number(ing.dataset.ing);
@@ -1454,15 +1522,22 @@
   /* ---------- Toast ---------- */
   let toastTimer = 0;
   let undoFn = null;
+  let toastOut = 0;
   function toast(text, undo) {
     $('toastText').textContent = text;
     undoFn = undo || null;
     $('toastUndo').hidden = !undo;
+    clearTimeout(toastOut);
+    $('toast').classList.remove('closing');
     $('toast').hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(hideToast, undo ? TOAST_MS + 1500 : TOAST_MS);
   }
-  function hideToast() { $('toast').hidden = true; undoFn = null; }
+  function hideToast() {
+    undoFn = null;
+    if ($('toast').hidden) return;
+    toastOut = leave($('toast'), 180, () => { $('toast').hidden = true; });
+  }
 
   /* ---------- Render all ---------- */
   function renderAll() {
@@ -1688,7 +1763,7 @@
     const line = e.target.closest('[data-m]');
     const meal = line ? line.dataset.m : 'dinner';
     const rec = dayRec(L.mealId(b.dataset.day, ui.who, meal));
-    if (rec && rec.kind === 'recipe' && recipe(rec.recipeId)) openDayRecipe(b.dataset.day, meal, rec);
+    if (rec && rec.kind === 'recipe' && recipe(rec.recipeId)) morph(b, () => openDayRecipe(b.dataset.day, meal, rec), recipeCard);
     else openDaySheet(b.dataset.day, meal);
   });
 
@@ -1711,7 +1786,11 @@
     if (e.key === 'Escape' && !$('cook').hidden) { e.preventDefault(); closeCook(); return; }
     if (e.key === 'Escape' && sheet) { e.preventDefault(); closeSheet(); }
   });
-  $('cook').addEventListener('click', (e) => { if (e.target.closest('[data-cookx]')) closeCook(); });
+  $('cook').addEventListener('click', (e) => {
+    if (e.target.closest('[data-cookx]')) { closeCook(); return; }
+    const tm = e.target.closest('[data-tmr]');
+    if (tm) toggleTimer(tm);
+  });
   $('cook').addEventListener('scroll', cookSpot, true);
   // The lock lapses when the phone locks or the app goes to the background; take it again.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('cook').hidden) keepAwake(true); });
@@ -1772,7 +1851,7 @@
   $('flipDeck').addEventListener('click', (e) => {
     const c = e.target.closest('.fcard');
     if (!c) return;
-    if (c.classList.contains('on')) { showRecipe(c.dataset.recipe); return; }
+    if (c.classList.contains('on')) { morph(c, () => showRecipe(c.dataset.recipe), recipeCard); return; }
     const cards = [...$('flipDeck').querySelectorAll('.fcard')];
     flipBy(cards.indexOf(c) - cards.findIndex((x) => x.classList.contains('on')));
   });
@@ -1792,7 +1871,7 @@
   for (const id of ['bookPages', 'recipeFound']) {
     $(id).addEventListener('click', (e) => {
       const b = e.target.closest('[data-recipe]');
-      if (b) showRecipe(b.dataset.recipe);
+      if (b) morph(b, () => showRecipe(b.dataset.recipe), recipeCard);
     });
   }
   let spying = false;

@@ -575,9 +575,35 @@ a:hover { color: #1F4A27; }
   .cook-page { max-width: 760px; margin: 0 auto; width: 100%; }
 }
 
+/* Cook: the soonest running timer, pinned to the top bar. */
+.cook-clock { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 10px; border-radius: 999px; background: var(--tomato); color: #fff; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cook-text .tmr { font-size: 22px; min-height: 42px; padding: 0 16px 0 13px; gap: 8px; vertical-align: 2px; }
+.cook-text .tmr svg { width: 15px; height: 15px; }
+.toast { z-index: 70; }
+/* The paper that grows from a ticket into its recipe (and back), under the tabs. */
+.ghost { position: fixed; z-index: 15; background: var(--paper); box-shadow: 0 6px 24px rgba(42, 46, 51, .12); pointer-events: none; }
+
 @media (prefers-reduced-motion: no-preference) {
-  .sheet { animation: rise .22s cubic-bezier(.2, .8, .2, 1); }
-  @keyframes rise { from { transform: translateY(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+  /* Overlays come in from where they live and go back there when closed. */
+  .sheet { animation: rise var(--dur-move) var(--out); }
+  @keyframes rise { from { transform: translateY(100%); } }
+  .sheet-wrap:not([hidden]) .scrim { animation: fade-in .22s ease; }
+  .sheet-wrap.closing .sheet { animation: sink .2s cubic-bezier(.4, 0, 1, 1) forwards; }
+  .sheet-wrap.closing .scrim { animation: fade-out .2s ease forwards; }
+  @keyframes sink { to { transform: translateY(100%); } }
+  @keyframes fade-in { from { opacity: 0; } }
+  @keyframes fade-out { to { opacity: 0; } }
+  .cook:not([hidden]) { animation: cook-in var(--dur-move) var(--out); }
+  .cook.closing { animation: cook-out .22s cubic-bezier(.4, 0, 1, 1) forwards; }
+  @keyframes cook-in { from { opacity: 0; transform: translateY(24px); } }
+  @keyframes cook-out { to { opacity: 0; transform: translateY(24px); } }
+  .toast:not([hidden]) { animation: toast-in .24s var(--out); }
+  .toast.closing { animation: toast-out .18s ease forwards; }
+  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } }
+  @keyframes toast-out { to { opacity: 0; transform: translate(-50%, 8px); } }
+  /* A tab or a screen in Recipes comes in with a few pixels of rise. The Week has its own settle. */
+  .view.on:not(#v-week), #recipesHome:not([hidden]), #recipeView:not([hidden]), #recipeForm:not([hidden]) { animation: view-in .22s var(--out) backwards; }
+  @keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
   /* The tickets settle down from the rail, a few pixels, one just after the other; a switch of
    * week or plan brings them in from its side. Tonight's red edge draws once they are in. */
   .tickets.drop > * { animation: hang .34s var(--out) backwards; }
@@ -608,4 +634,6 @@ a:hover { color: #1F4A27; }
 @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
   .sheet { animation: pop .16s ease-out; }
   @keyframes pop { from { transform: scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
+  .sheet-wrap.closing .sheet { animation: unpop .16s ease-in forwards; }
+  @keyframes unpop { to { transform: scale(.98); opacity: 0; } }
 }
