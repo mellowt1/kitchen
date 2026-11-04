@@ -121,6 +121,10 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
             <h1 class="h1">Recipes</h1>
             <span class="label" id="recipeCount"></span>
           </div>
+          <div class="seg book-mode" id="bookMode" role="radiogroup" aria-label="Show recipes as">
+            <button type="button" role="radio" data-mode="list" aria-label="List"><svg width="20" height="20" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+            <button type="button" role="radio" data-mode="flip" aria-label="Flip through"><svg width="20" height="20" viewBox="0 0 24 24" class="ico" aria-hidden="true"><rect x="6.5" y="4.5" width="11" height="15" rx="1"/><path d="M3 7v10M21 7v10"/></svg></button>
+          </div>
           <button type="button" class="round round-ink" id="newRecipe" aria-label="Add a recipe"><svg width="20" height="20" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
         </div>
         <label class="search" for="findRecipe">
@@ -133,6 +137,15 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
           <nav id="thumbs" class="thumbs" aria-label="Jump to a letter"></nav>
         </div>
         <div id="recipeFound" hidden></div>
+        <div id="recipeFlip" class="flip-wrap" hidden>
+          <div class="rail" aria-hidden="true"></div>
+          <div id="flipDeck" class="flip" tabindex="0" aria-label="Recipes, one at a time"></div>
+          <div class="flip-nav">
+            <button type="button" class="round" data-flip="-1" aria-label="Previous recipe"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button>
+            <span class="flip-at" id="flipAt" aria-live="polite"></span>
+            <button type="button" class="round" data-flip="1" aria-label="Next recipe"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+          </div>
+        </div>
         <div id="thumbBubble" class="thumb-bubble" hidden aria-hidden="true"></div>
         <p id="bookSays" class="sr" aria-live="polite"></p>
       </div>

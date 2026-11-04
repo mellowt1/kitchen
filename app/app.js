@@ -190,6 +190,7 @@
     saveUi();
     renderTabs();
     if (t === 'week') { railWeek = ''; renderWeek(); } // the tickets settle on the rail again
+    if (t === 'recipes') flipAgain();
     window.scrollTo(0, 0);
     holdSpy = 0; // a glide still under way ends here
     spy(); // back on Recipes at the top: the index marks the first page
@@ -739,6 +740,7 @@
     // Back on the list at the same spot: the index keeps the letter it had, not a fresh guess.
     if (which === 'home') holdSpy = Date.now() + 300;
     window.scrollTo(0, which === 'home' ? listY : 0);
+    if (which === 'home') flipAgain();
   }
 
   // The list is an index you scroll through: each letter over its own card of recipes, one
@@ -889,14 +891,77 @@
     scrubMoved = false;
   }
 
+  /* Flip through: one ticket per recipe on a rail, swiped sideways, the one in the middle in
+   * full and its neighbours a step back. A tap opens it; the spot is kept for coming back. */
+  let drawnFlip = '';
+  let flipSpot = false; // the deck is drawn but not yet scrolled to the kept recipe
+  const flipList = () => {
+    const q = $('findRecipe').value.toLowerCase().trim();
+    return q ? recipes().filter((r) => r.title.toLowerCase().includes(q)) : recipes();
+  };
+  // Back on the deck (from a recipe, or another tab): the kept recipe in the middle again.
+  function flipAgain() {
+    if (ui.bookMode !== 'flip') return;
+    flipSpot = true;
+    requestAnimationFrame(() => drawFlip(flipList()));
+  }
+  function flipCardHtml(r) {
+    const sub = /\((.+?)\)/.test(r.title) ? r.title.match(/\((.+?)\)/)[1] : '';
+    const names = [...new Set((r.ingredients || []).map((g) => g.item))];
+    const shown = names.slice(0, 9);
+    return `<button type="button" class="fcard" data-recipe="${r.id}" aria-label="${esc(r.title)}">`
+      + `<span class="f-top"><span class="f-letter" aria-hidden="true">${letterOf(r.title)}</span>${r.veg ? LEAF : ''}${r.time ? `<span class="f-time">${esc(r.time)}</span>` : ''}</span>`
+      + `<span class="f-title">${esc(L.shortTitle(r.title))}</span>${sub ? `<span class="f-sub">${esc(sub)}</span>` : ''}`
+      + (shown.length ? `<span class="f-ings">${shown.map(esc).join(' · ')}${names.length > shown.length ? ` <span class="f-more">+${names.length - shown.length}</span>` : ''}</span>` : '')
+      + `<span class="f-foot">${names.length ? plural(names.length, 'ingredient', 'ingredients') : ''}${names.length && r.steps.length ? ' · ' : ''}${r.steps.length ? plural(r.steps.length, 'step', 'steps') : ''}</span>`
+      + '</button>';
+  }
+  function drawFlip(list) {
+    const html = list.map(flipCardHtml).join('');
+    if (drawnFlip !== html) { drawnFlip = html; $('flipDeck').innerHTML = html || '<p class="empty-note">No recipes match.</p>'; flipSpot = true; }
+    if (flipSpot && !$('recipeFlip').hidden && !$('recipesHome').hidden && $('v-recipes').classList.contains('on')) {
+      flipSpot = false;
+      const cards = [...$('flipDeck').children];
+      const at = Math.max(0, cards.findIndex((c) => c.dataset.recipe === ui.flipAt));
+      if (cards[at]) $('flipDeck').scrollLeft = cards[at].offsetLeft - ($('flipDeck').clientWidth - cards[at].offsetWidth) / 2;
+    }
+    flipMark();
+  }
+  // The card nearest the middle is the one on show.
+  function flipMark() {
+    const deck = $('flipDeck');
+    const cards = [...deck.querySelectorAll('.fcard')];
+    if (!cards.length) { $('flipAt').textContent = ''; return; }
+    const mid = deck.scrollLeft + deck.clientWidth / 2;
+    let at = 0;
+    cards.forEach((c, i) => { if (Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid) < Math.abs(cards[at].offsetLeft + cards[at].offsetWidth / 2 - mid)) at = i; });
+    cards.forEach((c, i) => c.classList.toggle('on', i === at));
+    $('flipAt').textContent = `${at + 1} / ${cards.length}`;
+    if (ui.flipAt !== cards[at].dataset.recipe) { ui.flipAt = cards[at].dataset.recipe; saveUi(); }
+  }
+  function flipBy(by) {
+    const deck = $('flipDeck');
+    const cards = [...deck.querySelectorAll('.fcard')];
+    const at = cards.findIndex((c) => c.classList.contains('on'));
+    const to = cards[Math.min(cards.length - 1, Math.max(0, at + by))];
+    if (to) deck.scrollTo({ left: to.offsetLeft - (deck.clientWidth - to.offsetWidth) / 2, behavior: calm() ? 'auto' : 'smooth' });
+  }
+
   function renderRecipes() {
     const all = recipes();
     $('recipeCount').textContent = all.length ? plural(all.length, 'recipe', 'recipes') : 'Your cookbook';
     const q = $('findRecipe').value.toLowerCase().trim();
-    const searching = !!q || !all.length;
-    $('recipeBook').hidden = searching;
+    const flip = ui.bookMode === 'flip' && all.length > 0;
+    for (const b of $('bookMode').children) b.setAttribute('aria-checked', String(b.dataset.mode === (flip ? 'flip' : 'list')));
+    $('recipeFlip').hidden = !flip;
+    const searching = !flip && (!!q || !all.length);
+    $('recipeBook').hidden = searching || flip;
     $('recipeFound').hidden = !searching;
-    if (searching) {
+    if (flip) {
+      endScrub(false);
+      $('recipeFound').innerHTML = '';
+      drawFlip(flipList());
+    } else if (searching) {
       endScrub(false);
       const hits = all.filter((r) => r.title.toLowerCase().includes(q));
       $('recipeFound').innerHTML = hits.length
@@ -1694,6 +1759,36 @@
   $('shopList').addEventListener('pointercancel', () => { swipe = null; });
 
   $('findRecipe').addEventListener('input', renderRecipes);
+  $('bookMode').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mode]');
+    if (!b || b.dataset.mode === (ui.bookMode || 'list')) return;
+    ui.bookMode = b.dataset.mode;
+    saveUi();
+    flipSpot = true;
+    renderRecipes();
+    flipAgain();
+  });
+  // A card at the side comes to the middle; the one in the middle opens.
+  $('flipDeck').addEventListener('click', (e) => {
+    const c = e.target.closest('.fcard');
+    if (!c) return;
+    if (c.classList.contains('on')) { showRecipe(c.dataset.recipe); return; }
+    const cards = [...$('flipDeck').querySelectorAll('.fcard')];
+    flipBy(cards.indexOf(c) - cards.findIndex((x) => x.classList.contains('on')));
+  });
+  let flipping = false;
+  $('flipDeck').addEventListener('scroll', () => {
+    if (flipping) return;
+    flipping = true;
+    requestAnimationFrame(() => { flipping = false; flipMark(); });
+  }, { passive: true });
+  $('flipDeck').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); flipBy(e.key === 'ArrowRight' ? 1 : -1); }
+  });
+  $('recipeFlip').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-flip]');
+    if (b) flipBy(Number(b.dataset.flip));
+  });
   for (const id of ['bookPages', 'recipeFound']) {
     $(id).addEventListener('click', (e) => {
       const b = e.target.closest('[data-recipe]');

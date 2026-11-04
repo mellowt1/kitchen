@@ -311,6 +311,42 @@ a:hover { color: #1F4A27; }
   background: var(--tomato); color: #fff; font-size: 38px; font-weight: 800; font-stretch: var(--narrow); box-shadow: 0 6px 18px rgba(20, 21, 24, .25); pointer-events: none;
 }
 .thumb-bubble.dim { opacity: .55; }
+/* List or flip: two drawn icons on the seg track, next to the add button. */
+.seg.book-mode { grid-template-columns: repeat(2, 44px); margin: 0 0 0 auto; align-self: flex-end; }
+.book-mode button { min-height: 38px; display: flex; align-items: center; justify-content: center; color: var(--muted2); }
+.book-mode button[aria-checked="true"] { color: var(--ink); }
+.book-mode .ico { stroke-width: 1.9; }
+#recipesHome > .head { align-items: flex-end; }
+/* Flip through: one torn ticket per recipe, hung from the rail, swiped sideways. The one in the
+ * middle is in full; its neighbours wait a step back. */
+.flip-wrap { display: flex; flex-direction: column; margin: 0 -18px; }
+.flip-wrap > .rail { margin: 0 10px; }
+.flip {
+  display: flex; gap: 12px; margin-top: -5px; padding: 0 9% 6px; scroll-padding: 0 9%; overflow-x: auto; overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory; scrollbar-width: none; outline: none;
+  filter: drop-shadow(0 1px 1px rgba(42, 46, 51, .12)) drop-shadow(0 3px 8px rgba(42, 46, 51, .06));
+}
+.flip::-webkit-scrollbar { display: none; }
+.flip:focus-visible .fcard.on { outline: 2px solid var(--ink); outline-offset: -4px; }
+.fcard {
+  flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; display: flex; flex-direction: column; gap: 12px;
+  min-height: 340px; max-height: 68vh; overflow: hidden; padding: 22px 20px calc(24px + var(--zz) / 2); border: 0; background: var(--paper); text-align: left;
+  -webkit-mask: var(--torn); mask: var(--torn);
+  transform: scale(.95); opacity: .55; transform-origin: 50% 0;
+  transition: transform var(--dur-move) var(--out), opacity var(--dur-move) var(--out);
+}
+.fcard.on { transform: none; opacity: 1; }
+.f-top { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 2px dashed var(--dash); }
+.f-letter { font-size: 34px; font-weight: 800; font-stretch: var(--narrow); line-height: .9; color: var(--tomato); }
+.f-top .leaf { margin: 0; }
+.f-time { margin-left: auto; font-size: 15px; font-weight: 700; font-stretch: var(--semi); color: var(--muted2); }
+.f-title { font-size: clamp(28px, 9vw, 38px); -webkit-hyphens: auto; hyphens: auto; overflow-wrap: break-word; font-weight: 800; font-stretch: var(--narrow); line-height: .95; text-transform: uppercase; }
+.f-sub { margin-top: -6px; font-size: 16px; font-weight: 600; color: var(--muted); }
+.f-ings { font-size: 17px; line-height: 1.6; color: var(--muted); }
+.f-more { color: var(--faint); font-weight: 700; }
+.f-foot { margin-top: auto; font-size: 12px; font-weight: 700; font-stretch: var(--semi); letter-spacing: .1em; text-transform: uppercase; color: var(--steel-ink); }
+.flip-nav { display: flex; align-items: center; justify-content: space-between; padding: 8px 18px 0; }
+.flip-at { font-size: 17px; font-weight: 800; font-stretch: var(--narrow); color: var(--muted2); font-variant-numeric: tabular-nums; }
 .day:focus-visible, .pick:focus-visible, .planday:focus-visible, .tk-total:focus-visible { outline-offset: -3px; }
 
 /* A recipe is the ticket you cook from: read at arm's length, amounts in one hard column. */
@@ -533,6 +569,9 @@ a:hover { color: #1F4A27; }
   .picks { max-height: 320px; }
   .toast { bottom: 32px; }
   .cook-cta { bottom: 24px; }
+  .flip-wrap { margin: 0; }
+  .fcard { flex-basis: 420px; }
+  .flip { padding: 0 calc(50% - 210px) 6px; scroll-padding: 0 calc(50% - 210px); }
   .cook-page { max-width: 760px; margin: 0 auto; width: 100%; }
 }
 
@@ -563,6 +602,7 @@ a:hover { color: #1F4A27; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ttl.draw, .tick, .tick2, .sticket, .alldone, .add:not([hidden]) { animation: none !important; }
+  .fcard { transition: none; }
   .seg.who::before { transition: none; }
 }
 @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
