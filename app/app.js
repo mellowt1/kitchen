@@ -313,7 +313,8 @@
     const rec = dayRec(id);
     const date = L.dateOfDayId(day);
     const r = rec && rec.kind === 'recipe' ? recipe(rec.recipeId) : null;
-    const servings = (rec && rec.servings) || (r && r.servings) || (L.isPizzaNight(rec) ? dough().count : meal === 'dinner' ? 2 : 1);
+    // Paul mostly cooks for himself: a new meal on his plan starts at one serving.
+    const servings = (rec && rec.servings) || (r && r.servings) || (L.isPizzaNight(rec) ? dough().count : meal === 'dinner' && who !== 'paul' ? 2 : 1);
     const many = recipes().length;
     const other = otherOf(who);
     const html = sheetHead(`${L.PERSON_NAME[who]}, ${L.dayName(date)}`, L.dayMonth(date))
@@ -467,7 +468,10 @@
     if (!pd) return;
     const day = pd.dataset.plan;
     closeSheet();
-    planFor(day, s.who === 'both' ? L.PEOPLE : [s.who], s.meal, { kind: 'recipe', recipeId: s.recipeId, servings: s.servings },
+    // Servings not set on the recipe page: one when it is for Paul alone, else the recipe's own.
+    const r = recipe(s.recipeId);
+    const servings = s.servings || (s.who === 'paul' ? 1 : (r && r.servings) || null);
+    planFor(day, s.who === 'both' ? L.PEOPLE : [s.who], s.meal, { kind: 'recipe', recipeId: s.recipeId, servings },
       `Planned for ${L.longDate(L.dateOfDayId(day))}.`);
   }
 
@@ -889,7 +893,7 @@
       return;
     }
     if (e.target.closest('[data-cook]')) { openCook(r, openServings || r.servings); return; }
-    if (e.target.closest('[data-planit]')) { openPlanSheet(r.id, openServings || r.servings); return; }
+    if (e.target.closest('[data-planit]')) { openPlanSheet(r.id, openServings); return; }
     if (e.target.closest('[data-edit]')) { openForm(r.id); return; }
     if (e.target.closest('[data-del]')) { confirmDelete = true; renderRecipeView(r); return; }
     if (e.target.closest('[data-delno]')) { confirmDelete = false; renderRecipeView(r); return; }
