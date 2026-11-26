@@ -297,7 +297,7 @@ Phone first at a 390px canvas. Views stack with 16px between blocks inside an 18
 
 Under 360px, ticket titles drop to 17px, headlines to 40px, and servings move under the dinner name. From 900px the app is a 1280px max container with 56px side padding: a top bar with the Kitchen wordmark and a pill nav replaces the bottom tabs, Week and Shopping sit side by side in two columns 40px apart (the total ticket hides, since Shopping is beside it), the receipt flows in two columns, Recipes narrow to 760px, Dough splits into two columns, and sheets become a centred 480px card.
 
-Every pressable thing is at least 44px tall. Rows inside paper are 44 to 54px.
+Every pressable thing answers a tap over at least 44 by 44px. Where the drawn control is smaller (a timer pill in a sentence, the cooked ring, a clip on the shopping rail, a staple chip, the sync pill, Undo in the toast), an unseen margin around it makes up the rest, so the look stays; the clips share the rail's width, so with more than eight tickets on a phone each is narrower than 44. Rows inside paper are 44 to 54px.
 
 ## Elevation & Depth
 
@@ -366,11 +366,12 @@ Quiet, and only when something changed. 140ms presses (everything pressed scales
 - **Error:** a red-ink 15px 600 line under the form.
 
 ### Segmented control and stepper
-A seg-grey track at 12px radius with 3px padding; the chosen option is a paper pill at 9px radius with 800 graphite text and the selected-segment shadow. Steppers use the same track with 42px buttons and a condensed 800 count between them.
+A seg-grey track at 12px radius with 3px padding; the chosen option is a paper pill at 9px radius with 800 graphite text and the selected-segment shadow. Steppers use the same track, 44px tall, with buttons that fill it and a condensed 800 count between them. A segment answers over the track's padding too.
 
 ### Navigation
 - **Phone:** a fixed bottom bar of four tabs (Week, Recipes, Shopping, Dough), near-white with a hairline top. Each tab is a 24px drawn icon (1.7 stroke, round caps) over a 12px label; inactive small grey 600, active graphite 800 with a 3px red marker on the bar's top edge.
 - **Laptop:** the Kitchen wordmark in condensed 800 uppercase at 34px, and a pill nav on the seg track (Week and shopping, Recipes, Dough) styled like the segmented control.
+- **Sync pill:** a small 8px-radius pill (paper with a hairline; the red wash with the red hairline when something is wrong) on the right just above the tab bar, bottom right on the laptop. It never lies over a heading or the buttons at the top; while it shows, the toast and the COOK button sit above it.
 
 ### Cook ticket
 Full screen over the counter. A top bar with a round close button, the recipe name in condensed uppercase and "Step N of M" in red ink (tomato-ink, for contrast on the counter); below, one torn paper ticket per step, scroll-snapped vertically: a 96px red step number over a 2px dashed break, the step at 27px, and a muted "Next:" preview pinned to the bottom. The first ticket is Get ready with the scaled ingredients.
