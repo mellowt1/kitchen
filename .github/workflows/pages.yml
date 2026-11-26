@@ -1,4 +1,4 @@
-# Publishes app/ to GitHub Pages on every push to main that touches it.
+# Publishes app/ to GitHub Pages on every push to main that touches it, once the tests pass.
 # Skips quietly until Pages is switched on for this repo (Settings, Pages, Source: GitHub Actions).
 name: Pages
 
@@ -18,7 +18,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The same `npm test` as on the PC. It uses Node's own test runner and nothing from
+  # node_modules, so there is no install step. The two checks against the Worker's source
+  # skip here (that repo is not next to this one); the other tests run.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+
+  # `needs` holds this job until the tests are done and skips it when they failed: an `if`
+  # without a status function still means "and everything needed succeeded".
   deploy:
+    needs: test
     if: ${{ github.event.repository.has_pages }}
     runs-on: ubuntu-latest
     environment:
