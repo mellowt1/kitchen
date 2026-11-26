@@ -9,6 +9,8 @@
  *   survive a reload. While visible the page polls with ?since=<rev>, which costs nothing
  *   when nothing moved. The Worker merges per record, newest updatedAt wins, so two
  *   phones editing different things never lose each other's work.
+ *   An op the Worker refuses is not sent again and never dropped: it leaves the queue for a
+ *   list of its own (refused), kept like the queue, and the sync pill opens that list.
  */
 (() => {
   'use strict';
@@ -64,8 +66,9 @@
   if (!L.PEOPLE.includes(ui.who)) ui.who = 'paul';
   const saved = store.get(KEY);
   const st = saved && typeof saved === 'object'
-    ? { server: saved.server || {}, rev: saved.rev || 0, queue: Array.isArray(saved.queue) ? saved.queue : [], away: Array.isArray(saved.away) ? saved.away : [] }
-    : { server: {}, rev: 0, queue: [], away: [] };
+    ? { server: saved.server || {}, rev: saved.rev || 0, queue: Array.isArray(saved.queue) ? saved.queue : [], away: Array.isArray(saved.away) ? saved.away : [],
+      refused: Array.isArray(saved.refused) ? saved.refused.filter((o) => o && typeof o.type === 'string' && o.item && typeof o.item === 'object') : [] }
+    : { server: {}, rev: 0, queue: [], away: [], refused: [] };
   const save = () => store.set(KEY, st);
 
   /* ---------- Model ---------- */
@@ -100,13 +103,18 @@
   const deleteOp = (type, id) => ({ op: 'delete', type, item: { id, updatedAt: stamp() } });
 
   function enqueue(ops) {
+    const had = st.refused.length;
     for (const op of ops) {
       st.queue = st.queue.filter((o) => opKey(o) !== opKey(op));
       st.queue.push(op);
+      // A refused change gives way to a newer one on the same record. Not a recipe: that holds
+      // what was typed, and stays until it is saved from its own form or discarded.
+      if (op.type !== 'recipe') st.refused = st.refused.filter((o) => opKey(o) !== opKey(op));
     }
     save();
     computeView();
     renderAll();
+    if (st.refused.length !== had) drawRefused();
     scheduleFlush();
   }
   const put = (type, item) => enqueue([upsertOp(type, item)]);
@@ -1304,11 +1312,15 @@
     return row;
   }
 
-  function openForm(id) {
+  // refusedOp: a recipe the Worker refused, opened again with everything that was typed.
+  function openForm(id, refusedOp) {
     editing = id || null;
-    const r = id ? recipe(id) : null;
-    $('formLabel').textContent = r ? 'Edit' : 'New recipe';
-    $('formTitle').textContent = r ? r.title : 'Add a recipe';
+    draft = refusedOp || null;
+    const list = (v) => (Array.isArray(v) ? v : []);
+    const r = draft ? Object.assign({ title: '', servings: 2, time: '', veg: false, notes: '' }, draft.item, { ingredients: list(draft.item.ingredients), steps: list(draft.item.steps) })
+      : id ? recipe(id) : null;
+    $('formLabel').textContent = draft ? 'Not saved' : r ? 'Edit' : 'New recipe';
+    $('formTitle').textContent = r && r.title ? r.title : 'Add a recipe';
     $('fTitle').value = r ? r.title : '';
     $('fServings').value = r ? r.servings : 2;
     $('fTime').value = r ? r.time : '';
@@ -1325,12 +1337,14 @@
       ingRow(g);
     }
     recipeScreen('form');
+    if (draft) formError(refusedWhy(draft));
     if (!r) $('fTitle').focus({ preventScroll: true });
   }
 
   function closeForm() {
     const back = editing;
     editing = undefined;
+    draft = null; // still in the list behind the pill
     if (back && recipe(back)) showRecipe(back);
     else { openRecipe = null; recipeScreen('home'); }
   }
@@ -1370,6 +1384,8 @@
       const qty = L.parseQty(rawQty);
       if (Number.isNaN(qty) || (qty !== null && qty > 100000)) return formError(`The amount on row ${i + 1} is not a number. Try 2, 1.5 or 1/2.`, qtyEl);
       const g = { qty: qty === null ? null : Math.round(qty * 1000) / 1000, unit, item, aisle: row.querySelector('.i-aisle').value };
+      // 0.0004 rounds to 0, which the Worker refuses.
+      if (!L.qtyOk(g.qty)) return formError(`The amount on row ${i + 1} must be from 0.001 to 100000.`, qtyEl);
       if (group) g.group = group;
       ingredients.push(g);
     }
@@ -1378,7 +1394,12 @@
     if (steps.length > 40) return formError('At most 40 steps. Join a few lines together.', $('fSteps'));
     const notes = $('fNotes').value.replace(/\r\n?/g, '\n').split('\n').map((l) => l.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 4000);
     const id = editing || newId();
-    put('recipe', { id, title, servings, time: L.cleanLine($('fTime').value, 40), veg: $('fVeg').checked, ingredients, steps, notes });
+    const item = { id, title, servings, time: L.cleanLine($('fTime').value, 40), veg: $('fVeg').checked, ingredients, steps, notes };
+    // Anything else the Worker would refuse stops here, with the form still open.
+    const why = L.recipeProblem(item);
+    if (why) return formError(why);
+    put('recipe', item);
+    if (draft) { const was = draft; draft = null; forget(was); } // saved again from its form
     editing = undefined;
     showRecipe(id);
     toast('Saved.');
@@ -1481,7 +1502,10 @@
     const k = topKind();
     const all = toppingsOf(dough());
     if (all[k].length >= 30) { toast('That is 30 toppings, the most a list can hold.'); return; }
-    setDough({ toppings: Object.assign({}, all, { [k]: all[k].concat([{ qty: p.qty === null ? null : Math.round(p.qty * 1000) / 1000, unit: p.unit.slice(0, 20), item, aisle: L.guessAisle(item) }]) }) });
+    const qty = p.qty === null ? null : Math.round(p.qty * 1000) / 1000;
+    // The Worker refuses the whole dough record over one such amount (0.0004 rounds to 0).
+    if (!L.qtyOk(qty)) { toast('The amount must be from 0.001 to 100000.'); return; }
+    setDough({ toppings: Object.assign({}, all, { [k]: all[k].concat([{ qty, unit: p.unit.slice(0, 20), item, aisle: L.guessAisle(item) }]) }) });
     input.value = '';
     input.focus();
   }
@@ -1554,7 +1578,6 @@
   let polling = false;
   let net = 'idle';
   let trouble = false;
-  let rejectNote = false;
 
   function scheduleFlush(ms = DEBOUNCE) {
     clearTimeout(flushTimer);
@@ -1593,12 +1616,22 @@
       const d = await r.json().catch(() => null);
       if (refused(r.status, d)) return showNoCode();
       if (!r.ok || !d) throw new Error('status ' + r.status);
-      const rejected = Array.isArray(d.rejected) ? d.rejected.filter((i) => sent[i]) : [];
+      const rejected = Array.isArray(d.rejected) ? sent.filter((s, i) => d.rejected.includes(i)) : [];
       st.queue = st.queue.filter((o) => !sent.some((s) => opKey(s) === opKey(o) && s.item.updatedAt === o.item.updatedAt));
+      // Refused: sending it again would be refused again, so it leaves the queue, but it is
+      // kept, with what was typed, for the list behind the pill. A newer change to the same
+      // record that is still waiting takes its place; the page's own title fix is let go.
+      const kept = rejected.filter((o) => !o.auto && !st.queue.some((q) => opKey(q) === opKey(o)));
+      for (const o of kept) {
+        st.refused = st.refused.filter((x) => opKey(x) !== opKey(o));
+        st.refused.push(o);
+      }
       applyServer(d);
-      rejectNote = rejected.length > 0;
-      if (rejectNote) setNet('error');
-      else if (st.queue.length) again = true;
+      if (kept.length) {
+        drawRefused();
+        toast(kept.length === 1 ? `${refusedWhat(kept[0])}: not saved.` : `${kept.length} changes not saved.`);
+      }
+      if (st.queue.length) again = true;
       else settle();
     } catch (e) {
       setNet(navigator.onLine ? 'error' : 'offline');
@@ -1658,7 +1691,8 @@
       const title = L.titleCase(r.title);
       if (!title || title === r.title || title.length > 200) continue;
       fixedTitles.add(r.id);
-      ops.push({ op: 'upsert', type: 'recipe', item: Object.assign({}, r, { title, type: 'recipe', updatedAt: (r.updatedAt || 0) + 1 }) });
+      // auto: the page's own fix, nothing anyone typed. If the Worker refuses it, it is not listed.
+      ops.push({ op: 'upsert', type: 'recipe', auto: true, item: Object.assign({}, r, { title, type: 'recipe', updatedAt: (r.updatedAt || 0) + 1 }) });
     }
     if (ops.length) enqueue(ops);
     return ops.length > 0;
@@ -1684,7 +1718,6 @@
   }
 
   function settle() {
-    if (rejectNote) return;
     if (trouble) setNet('synced');
     else setNet('idle');
   }
@@ -1693,15 +1726,23 @@
   function setNet(s) {
     net = s;
     const pill = $('syncPill');
+    const no = st.refused.length;
     clearTimeout(pillTimer);
-    pill.classList.toggle('bad', s === 'error');
+    pill.classList.toggle('bad', s === 'error' || no > 0);
     if (s === 'offline' || s === 'error') trouble = true;
     if (s === 'offline') {
       const n = st.queue.length;
-      pill.textContent = n ? `Offline, ${plural(n, 'change', 'changes')} waiting` : 'Offline';
+      pill.textContent = no ? `Offline. ${plural(no, 'change', 'changes')} not saved, tap to see` : n ? `Offline, ${plural(n, 'change', 'changes')} waiting` : 'Offline';
       pill.hidden = false;
     } else if (s === 'error') {
-      pill.textContent = rejectNote ? 'Something did not save. Tap to try again' : 'Not synced yet. Tap to try again';
+      // Only ever a failed send or fetch: the queue is intact, so there is something to try again.
+      pill.textContent = 'Not synced yet. Tap to try again';
+      pill.hidden = false;
+    } else if (no) {
+      // Refused by the Worker: nothing to try again. The pill stays and opens the list.
+      net = 'idle';
+      trouble = false;
+      pill.textContent = `${plural(no, 'change', 'changes')} not saved. Tap to see`;
       pill.hidden = false;
     } else if (s === 'synced') {
       trouble = false;
@@ -1711,6 +1752,72 @@
     } else {
       pill.hidden = true;
     }
+  }
+
+  /* ---------- Refused by the Worker ---------- */
+  let draft = null; // the refused recipe open in the form
+
+  // What a refused op was, in a few words.
+  function refusedWhat(o) {
+    const it = o.item;
+    const was = st.server[opKey(o)] || {};
+    const del = o.op === 'delete';
+    if (o.type === 'recipe') return (del ? 'Deleting ' : '') + (it.title || was.title || 'a recipe');
+    if (o.type === 'extra') return (del ? 'Removing ' : '') + (it.text || was.text || 'a shopping item');
+    if (o.type === 'dough') return 'The dough settings';
+    if (o.type === 'staple') return 'An Always have item';
+    if (o.type === 'tick') return 'A tick';
+    try {
+      const meal = String(it.id).split(':')[3] || 'dinner';
+      return `${L.dayName(L.dateOfDayId(it.id))}'s ${meal}`;
+    } catch (e) { return 'A meal in the week'; }
+  }
+  // Why: the Worker answers with which ops it refused, not why, so a recipe is checked here
+  // against the same rules; anything else gets the plain line.
+  const refusedWhy = (o) => (o.type === 'recipe' && o.op === 'upsert' && L.recipeProblem(o.item)) || 'It was not accepted.';
+  // A refused recipe goes back into its form; for the rest there is nothing to correct.
+  const canReopen = (o) => o.type === 'recipe' && o.op === 'upsert' && typeof o.item.id === 'string';
+  const refusedId = (o) => opKey(o) + '@' + o.item.updatedAt;
+
+  function refusedSheetHtml() {
+    return sheetHead(plural(st.refused.length, 'change', 'changes'), 'Not saved')
+      + st.refused.map((o) => `<div class="confirm"><span><b>${esc(refusedWhat(o))}</b><br>${esc(refusedWhy(o))}</span><div class="actions">`
+        + (canReopen(o)
+          ? `<button type="button" class="btn btn-red grow" data-ropen="${esc(refusedId(o))}">Open it</button><button type="button" class="btn btn-line" data-rdrop="${esc(refusedId(o))}">Discard</button>`
+          : `<button type="button" class="btn btn-line" data-rdrop="${esc(refusedId(o))}">OK</button>`)
+        + '</div></div>').join('');
+  }
+
+  // The list changed: the pill counts it again, and the sheet follows if it is open.
+  function drawRefused() {
+    setNet(net === 'synced' ? 'idle' : net);
+    if (!sheet || sheet.kind !== 'refused') return;
+    if (st.refused.length) $('sheetBody').innerHTML = refusedSheetHtml();
+    else closeSheet();
+  }
+
+  function forget(o) {
+    st.refused = st.refused.filter((x) => x !== o);
+    save();
+    drawRefused();
+  }
+
+  function refusedSheetAction(e) {
+    const b = e.target.closest('[data-ropen], [data-rdrop]');
+    if (!b) return;
+    const o = st.refused.find((x) => refusedId(x) === (b.dataset.ropen || b.dataset.rdrop));
+    if (!o) return;
+    if (b.dataset.ropen) {
+      // A recipe being written stays as it is.
+      if (editing !== undefined) { toast('Save or cancel the recipe you are writing first.'); return; }
+      closeSheet();
+      setTab('recipes');
+      openForm(o.item.id, o);
+      return;
+    }
+    forget(o);
+    // What was typed can come back; a refused tick or delete has nothing to bring back.
+    if (canReopen(o)) toast(`Discarded ${refusedWhat(o)}.`, () => { st.refused.push(o); save(); drawRefused(); });
   }
 
   function showNoCode() {
@@ -1772,6 +1879,7 @@
     if (!sheet) return;
     if (sheet.kind === 'day') daySheetAction(e);
     else if (sheet.kind === 'plan') planSheetAction(e);
+    else if (sheet.kind === 'refused') refusedSheetAction(e);
   });
   $('sheet').addEventListener('submit', (e) => {
     if (sheet && sheet.kind === 'day' && e.target.id === 'writeForm') daySheetWrite(e);
@@ -1941,7 +2049,12 @@
   $('topForm').addEventListener('submit', addTopping);
 
   $('toastUndo').addEventListener('click', () => { const f = undoFn; hideToast(); if (f) f(); });
-  $('syncPill').addEventListener('click', () => { rejectNote = false; flush(); poll(); });
+  // Trouble sending: try again. Something refused: show it (trying again would change nothing).
+  $('syncPill').addEventListener('click', () => {
+    if (st.refused.length && net !== 'error') { openSheet({ kind: 'refused' }, refusedSheetHtml()); return; }
+    flush();
+    poll();
+  });
   wide.addEventListener('change', renderTabs);
 
   /* ---------- Life cycle ---------- */
@@ -1966,6 +2079,7 @@
   computeView();
   if (!splitOldDays()) renderAll();
   if (!navigator.onLine) setNet('offline');
+  else if (st.refused.length) setNet('idle'); // kept from the last visit
   poll();
   if (st.queue.length) scheduleFlush(300);
   startPolling();

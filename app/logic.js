@@ -333,6 +333,62 @@
     return n > 0 ? n : NaN;
   }
 
+  /* ---------- What the Worker takes (the same rules as cleanRecipe in worker/src/kitchen.js) ---------- */
+  // An amount as it is sent: none, or a number above 0 up to 100000. 0.0004 rounds to 0 and is refused.
+  const qtyOk = (qty) => qty === null || (typeof qty === 'number' && Number.isFinite(qty) && qty > 0 && qty <= 100000);
+  // One line the Worker's way: null when it is not text, is empty (unless that is allowed) or too long.
+  function strictLine(v, max, allowEmpty) {
+    if (typeof v !== 'string') return null;
+    const t = cleanLine(v);
+    return (!t && !allowEmpty) || t.length > max ? null : t;
+  }
+  const noteLines = (v) => v.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, ' ')
+    .split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+
+  /* Why the Worker would refuse this recipe, as a sentence for the page; '' when it takes it.
+   * The form asks before it saves, and a refused recipe is explained with it. Keep it in step
+   * with the Worker: every check there has its line here, in the same order. */
+  function recipeProblem(it) {
+    if (!it || typeof it !== 'object' || Array.isArray(it)) return 'This is not a recipe.';
+    const typed = strictLine(it.title, 200);
+    if (typed === null) return 'Give it a title, up to 200 characters.';
+    const cased = titleCase(typed);
+    const title = cased.length > 200 ? typed : cased;
+    if (!Number.isInteger(it.servings) || it.servings < 1 || it.servings > 50) return 'Servings is a whole number from 1 to 50.';
+    const time = it.time === undefined || it.time === null ? '' : strictLine(it.time, 40, true);
+    if (time === null) return 'The time is too long. Keep it to 40 characters.';
+    if (typeof it.veg !== 'boolean') return 'Vegetarian is either on or off.';
+    if (!Array.isArray(it.ingredients) || it.ingredients.length > 80) return 'At most 80 ingredients.';
+    const ingredients = [];
+    for (let i = 0; i < it.ingredients.length; i++) {
+      const g = it.ingredients[i];
+      const n = i + 1;
+      if (!g || typeof g !== 'object' || Array.isArray(g)) return `Row ${n} is not an ingredient.`;
+      const qty = g.qty === undefined ? null : g.qty;
+      if (!qtyOk(qty)) return `The amount on row ${n} must be from 0.001 to 100000.`;
+      const unit = g.unit === undefined || g.unit === null ? '' : strictLine(g.unit, 20, true);
+      if (unit === null) return `The unit on row ${n} is too long. Keep it to 20 characters.`;
+      const item = strictLine(g.item, 120);
+      if (item === null) return `Row ${n} needs an item, up to 120 characters.`;
+      if (!AISLE_KEYS.includes(g.aisle)) return `Row ${n} needs an aisle.`;
+      const group = g.group === undefined || g.group === null ? '' : strictLine(g.group, 60, true);
+      if (group === null) return `The section name on row ${n} is too long. Keep it to 60 characters.`;
+      const q = qty === null ? null : Math.round(qty * 1000) / 1000;
+      ingredients.push(group ? { qty: q, unit, item, aisle: g.aisle, group } : { qty: q, unit, item, aisle: g.aisle });
+    }
+    if (!Array.isArray(it.steps) || it.steps.length > 40) return 'At most 40 steps. Join a few lines together.';
+    const steps = [];
+    for (let i = 0; i < it.steps.length; i++) {
+      const s = strictLine(it.steps[i], 1000);
+      if (s === null) return `Step ${i + 1} is empty or too long. Keep a step to 1000 characters.`;
+      steps.push(s);
+    }
+    const notes = it.notes === undefined || it.notes === null ? '' : typeof it.notes === 'string' ? noteLines(it.notes) : null;
+    if (notes === null || notes.length > 4000) return 'The notes are too long. Keep them to 4000 characters.';
+    if (JSON.stringify({ title, servings: it.servings, time, veg: it.veg, ingredients, steps, notes }).length > 60000) return 'This recipe is too long to save. Shorten the method or the notes.';
+    return '';
+  }
+
   const UNIT_SYNONYMS = {
     g: ['g', 'gr', 'gram', 'grams', 'gramme', 'grammes', 'gm'], kg: ['kg', 'kilo', 'kilos', 'kilogram', 'kilograms'],
     ml: ['ml', 'millilitre', 'millilitres', 'milliliter', 'milliliters'], l: ['l', 'litre', 'litres', 'liter', 'liters', 'ltr'],
@@ -618,7 +674,7 @@
     PEOPLE, PERSON_NAME, MEALS, MEAL_NAME, mealId, isOldDayId, plannedRecipes,
     TF, BASE, GF, RES, DOUGH_DEFAULT, TWEAK_STEP, TWEAK_RANGE, doughCalc, grams, ballGrams, pctText, STEPS_NY, STEPS_GF, bakeNote,
     MIX_DAYS, mixDate, pizzaPlan, mixDueToday,
-    parseQty, normUnit, amountText, ingredientGroups, scale, itemKey, itemName, sumText, shoppingList,
+    parseQty, qtyOk, recipeProblem, normUnit, amountText, ingredientGroups, scale, itemKey, itemName, sumText, shoppingList,
     STAPLES, PANTRY, TOPPING_NIGHTS, NIGHT_NAME, isPizzaText, isPizzaNight, isStaple, shortTitle, toppingNights, parseItemLine,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;

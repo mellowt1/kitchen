@@ -337,3 +337,90 @@ test('shopping: a Check line marked need is counted to buy until ticked', () => 
   byKey['tick:2026-W45|i:rice'] = { on: true };
   assert.equal(L.shoppingList('2026-W45', byKey).toBuy, 1);
 });
+
+// What the Worker takes. A refused save used to vanish, so the page asks first with the same rules.
+const okRecipe = () => ({ title: 'Saffron Rice', servings: 2, time: '20 min', veg: true, notes: 'From the stall.',
+  ingredients: [{ qty: 0.5, unit: 'g', item: 'saffron', aisle: 'spices', group: 'For the rice' }, { qty: null, unit: '', item: 'salt', aisle: 'spices' }], steps: ['Bloom the saffron.'] });
+
+test('amounts: only none, or above 0 up to 100000, as the Worker has it', () => {
+  for (const q of [null, 0.001, 0.5, 1, 100000]) assert.equal(L.qtyOk(q), true, String(q));
+  for (const q of [0, -1, 100000.1, NaN, Infinity, '2', undefined, true]) assert.equal(L.qtyOk(q), false, String(q));
+  // The audit's case: 0.0004 is sent rounded to three places, which is 0.
+  assert.equal(L.qtyOk(Math.round(L.parseQty('0.0004') * 1000) / 1000), false);
+  assert.equal(L.qtyOk(Math.round(L.parseQty('0/5') * 1000) / 1000), false);
+  assert.equal(L.qtyOk(Math.round(L.parseQty('0.0005') * 1000) / 1000), true);
+});
+
+test('recipes: a recipe the Worker takes has no problem, one it refuses says why', () => {
+  assert.equal(L.recipeProblem(okRecipe()), '');
+  const why = (change) => { const r = okRecipe(); change(r); return L.recipeProblem(r); };
+  assert.equal(why((r) => { r.ingredients[1].qty = 0; }), 'The amount on row 2 must be from 0.001 to 100000.');
+  assert.equal(why((r) => { r.ingredients[0].qty = 100001; }), 'The amount on row 1 must be from 0.001 to 100000.');
+  assert.equal(why((r) => { delete r.ingredients[0].qty; }), '');
+  assert.match(why((r) => { r.title = '  '; }), /title/);
+  assert.match(why((r) => { r.title = 'a'.repeat(201); }), /title/);
+  assert.equal(why((r) => { r.title = 'a'.repeat(200); }), '');
+  assert.match(why((r) => { r.servings = 0; }), /Servings/);
+  assert.match(why((r) => { r.servings = 2.5; }), /Servings/);
+  assert.match(why((r) => { r.time = 'a'.repeat(41); }), /time/);
+  assert.equal(why((r) => { r.time = null; }), '');
+  assert.match(why((r) => { r.veg = 'yes'; }), /Vegetarian/);
+  assert.match(why((r) => { r.ingredients = Array(81).fill(r.ingredients[0]); }), /80 ingredients/);
+  assert.match(why((r) => { r.ingredients[0].item = ''; }), /Row 1 needs an item/);
+  assert.match(why((r) => { r.ingredients[1].aisle = 'fridge'; }), /Row 2 needs an aisle/);
+  assert.match(why((r) => { r.ingredients[0].unit = 'a'.repeat(21); }), /unit on row 1/);
+  assert.match(why((r) => { r.ingredients[0].group = 'a'.repeat(61); }), /section name on row 1/);
+  assert.match(why((r) => { r.steps = Array(41).fill('Stir.'); }), /40 steps/);
+  assert.match(why((r) => { r.steps = ['Stir.', '']; }), /Step 2/);
+  assert.match(why((r) => { r.steps = ['a'.repeat(1001)]; }), /Step 1/);
+  assert.match(why((r) => { r.notes = 'a'.repeat(4001); }), /notes/);
+  assert.equal(why((r) => { r.notes = 'a'.repeat(3990) + ' '.repeat(30); }), ''); // spaces at the end are cleaned off first
+  // Every field within its own limit, the whole of it past 60000 characters.
+  assert.match(why((r) => { r.ingredients = Array.from({ length: 80 }, () => ({ qty: 1, unit: 'a'.repeat(20), item: 'a'.repeat(120), aisle: 'other', group: 'a'.repeat(60) })); r.steps = Array(40).fill('a'.repeat(1000)); r.notes = 'a'.repeat(4000); }), /too long to save/);
+  for (const bad of [null, [], 'x', 5]) assert.notEqual(L.recipeProblem(bad), '');
+});
+
+// The Worker keeps the rules themselves (cleanRecipe). If the two ever differ, the form either stops
+// a recipe the Worker would take or sends one it refuses, so check them against each other when the
+// todo repo sits next to this one.
+test('recipes: the Worker refuses the same recipes', { skip: !existsSync(WORKER) && 'no todo repo next to this one' }, async () => {
+  const W = await import(WORKER.href);
+  assert.deepEqual(L.AISLE_KEYS, W.AISLES);
+  const a = (n, c = 'a') => c.repeat(n);
+  const values = {
+    title: ['', '   ', a(200), a(201), ' ' + a(200) + ' ', a(200, 'A'), 5, null, undefined, 'a\u0000b', '\u0001'],
+    servings: [0, 1, 50, 51, 1.5, '2', null, undefined, NaN],
+    time: [undefined, null, '', a(40), a(41), a(41, ' '), 5],
+    veg: [true, false, 'yes', 1, null, undefined],
+    ingredients: [null, undefined, 'x', {}, [], Array(80).fill(okRecipe().ingredients[0]), Array(81).fill(okRecipe().ingredients[0]), [null], [[]], ['x'], [5]],
+    steps: [null, undefined, 'x', {}, [], Array(40).fill('Stir.'), Array(41).fill('Stir.'), [''], ['  '], [a(1000)], [a(1001)], [5], [null]],
+    notes: [undefined, null, '', a(4000), a(4001), a(3990) + a(30, ' '), a(3990) + a(30, '\n') + 'x', 'a\r\nb\rc\n\n\n\nd', 5, {}],
+  };
+  const inIng = {
+    qty: [undefined, null, 0, -1, 0.0004, 0.0005, 0.001, 1e-9, 100000, 100000.1, NaN, Infinity, '2', true],
+    unit: [undefined, null, '', a(20), a(21), ' ' + a(20) + ' ', 5],
+    item: [undefined, null, '', '  ', a(120), a(121), 5, '\u0000'],
+    aisle: [...W.AISLES, 'fridge', '', undefined, null, 5],
+    group: [undefined, null, '', '  ', a(60), a(61), 5],
+  };
+  const cases = [null, [], 'x', okRecipe()];
+  const set = (o, k, v) => { if (v === undefined) delete o[k]; else o[k] = v; };
+  for (const [k, list] of Object.entries(values)) for (const v of list) { const r = okRecipe(); set(r, k, v); cases.push(r); }
+  for (const [k, list] of Object.entries(inIng)) for (const v of list) { const r = okRecipe(); set(r.ingredients[0], k, v); cases.push(r); }
+  // The size limit, to the character: notes padded until the cleaned recipe is just under, at, and over it.
+  const big = okRecipe();
+  big.ingredients = Array.from({ length: 80 }, (_, i) => ({ qty: i + 1, unit: a(20), item: a(120), aisle: 'other', group: a(60) }));
+  big.steps = Array(39).fill(a(1000));
+  big.notes = '';
+  const room = W.LIMITS.recipeBytes - JSON.stringify(W.cleanRecipe(big).value).length;
+  assert.ok(room > 2 && room < 4000, 'room ' + room);
+  for (const d of [-1, 0, 1, 2]) cases.push({ ...big, notes: a(room + d) });
+  cases.push({ ...big, notes: a(room - 1), title: 'a "quoted" \ title' }, { ...big, notes: a(room - 2), title: 'a "quoted" \ title' });
+  let refused = 0;
+  for (const r of cases) {
+    const w = W.cleanRecipe(r).error || '';
+    if (w) refused++;
+    assert.equal(!!L.recipeProblem(r), !!w, JSON.stringify(r).slice(0, 160) + ' -> Worker: ' + (w || 'takes it') + ', page: ' + (L.recipeProblem(r) || 'takes it'));
+  }
+  assert.ok(refused > 30 && cases.length - refused > 30, `${refused} of ${cases.length}`);
+});
