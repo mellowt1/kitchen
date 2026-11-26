@@ -11,6 +11,8 @@
  *   phones editing different things never lose each other's work.
  *   An op the Worker refuses is not sent again and never dropped: it leaves the queue for a
  *   list of its own (refused), kept like the queue, and the sync pill opens that list.
+ *   A batch the Worker refuses as a whole is halved until the op that cannot go is alone.
+ *   A request with no answer is given up after 15 s; the next poll sends what is waiting.
  */
 (() => {
   'use strict';
@@ -18,6 +20,7 @@
   const L = self.KitchenLogic;
   const DEBOUNCE = 1000;
   const POLL = 10000;
+  const NET_MS = 15000; // a request with no answer by then is given up
   const MAX_BATCH = 200;
   const MAX_BODY = 150000;
   const TOAST_MS = 4000;
@@ -66,10 +69,16 @@
   if (!L.PEOPLE.includes(ui.who)) ui.who = 'paul';
   const saved = store.get(KEY);
   const st = saved && typeof saved === 'object'
-    ? { server: saved.server || {}, rev: saved.rev || 0, queue: Array.isArray(saved.queue) ? saved.queue : [], away: Array.isArray(saved.away) ? saved.away : [],
+    ? { server: saved.server || {}, rev: saved.rev || 0, seen: saved.seen === true, queue: Array.isArray(saved.queue) ? saved.queue : [], away: Array.isArray(saved.away) ? saved.away : [],
       refused: Array.isArray(saved.refused) ? saved.refused.filter((o) => o && typeof o.type === 'string' && o.item && typeof o.item === 'object') : [] }
-    : { server: {}, rev: 0, queue: [], away: [], refused: [] };
+    : { server: {}, rev: 0, seen: false, queue: [], away: [], refused: [] };
   const save = () => store.set(KEY, st);
+  // Nothing has ever come from the Worker on this phone (seen: a kitchen that answered while
+  // still empty, at rev 0). Until then the screens say so, and do not invite filling an
+  // empty kitchen that may not be empty.
+  const notYet = () => !st.seen && st.rev === 0;
+  const waitNote = () => (!navigator.onLine ? 'Offline. The kitchen opens once you are back online.'
+    : pollFails ? "Can't reach the kitchen yet. Still trying." : 'Opening the kitchen.');
 
   /* ---------- Model ---------- */
   let db = {}; // 'type:id' -> record, the server copy with the queue on top
@@ -261,6 +270,12 @@
     $('thisWeek').hidden = weekOffset === 0;
     $('whoSeg').dataset.on = ui.who;
     for (const b of document.querySelectorAll('[data-who]')) b.setAttribute('aria-checked', String(b.dataset.who === ui.who));
+    $('days').classList.toggle('wait', notYet());
+    if (notYet()) {
+      $('days').innerHTML = `<p class="empty-note">${esc(waitNote())}</p>`;
+      $('mixBanner').hidden = true;
+      return;
+    }
     const sameRail = railWeek === week + ui.who;
     const filled = new Set();
     // Dinner always shows; breakfast and lunch only once one is planned.
@@ -387,7 +402,7 @@
     const f = String(q || '').toLowerCase().trim();
     const often = !f && !full && all.length > 6 ? oftenPicked(curId, 5) : [];
     const list = f ? all.filter((r) => r.title.toLowerCase().includes(f)) : often.length ? often : all;
-    if (!list.length) return `<p class="empty-note">${all.length ? 'No recipe with that name.' : 'No recipes yet. Add them in Recipes.'}</p>`;
+    if (!list.length) return `<p class="empty-note">${all.length ? 'No recipe with that name.' : notYet() ? esc(waitNote()) : 'No recipes yet. Add them in Recipes.'}</p>`;
     return list.map((r) => `<button type="button" class="pick${r.id === curId ? ' cur' : ''}" data-pick="${r.id}"><span>${esc(r.title)}</span>${r.veg ? VEG : r.time ? `<small>${esc(r.time)}</small>` : ''}</button>`).join('')
       + (often.length ? `<button type="button" class="pick pick-all" data-allpicks>All ${all.length} recipes<svg width="18" height="18" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></button>` : '');
   }
@@ -626,7 +641,7 @@
       : n ? `<span class="num"><span class="${changed ? 'tick' + (flip % 2 ? '' : '2') : ''}">${n}</span></span><small>to go</small>` : 'All got';
     if (!tickets.length) {
       $('shopPips').innerHTML = '';
-      $('shopList').innerHTML = '<p class="empty-note">Nothing to buy yet. Plan a recipe in the week, or add an item.</p>';
+      $('shopList').innerHTML = `<p class="empty-note">${notYet() ? esc(waitNote()) : 'Nothing to buy yet. Plan a recipe in the week, or add an item.'}</p>`;
       shopShown = '';
       return;
     }
@@ -1014,7 +1029,7 @@
       const hits = all.filter((r) => r.title.toLowerCase().includes(q));
       $('recipeFound').innerHTML = hits.length
         ? `<div class="idx"><p class="label found-n">${plural(hits.length, 'match', 'matches')}</p><div class="card">${hits.map(entryHtml).join('')}</div></div>`
-        : `<p class="empty-note">${all.length ? 'No recipes match.' : 'No recipes yet. Tap + to add one.'}</p>`;
+        : `<p class="empty-note">${all.length ? 'No recipes match.' : notYet() ? esc(waitNote()) : 'No recipes yet. Tap + to add one.'}</p>`;
     } else {
       $('recipeFound').innerHTML = '';
       drawBook(all);
@@ -1491,7 +1506,7 @@
     const list = toppingsOf(s)[k];
     $('topList').innerHTML = list.length
       ? list.map((g, i) => `<div class="trow"><span class="tname">${esc(g.item)}</span><span class="tqty">${esc(L.amountText(g.qty, g.unit))}</span><button type="button" class="sdel" data-deltop="${i}" aria-label="Remove ${esc(g.item)}"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></div>`).join('')
-      : `<p class="empty-note top-empty">No toppings yet.</p>`;
+      : `<p class="empty-note top-empty">${notYet() ? esc(waitNote()) : 'No toppings yet.'}</p>`;
   }
   function addTopping(e) {
     e.preventDefault();
@@ -1578,6 +1593,31 @@
   let polling = false;
   let net = 'idle';
   let trouble = false;
+  let pollFails = 0; // polls that failed, in a row
+  let batchCap = MAX_BATCH; // ops in the next batch: halved while the Worker refuses a whole batch
+
+  // One request with its answer read, given up after NET_MS: without a limit a request that
+  // never gets its answer leaves inflight or polling set, and nothing is sent or fetched again.
+  async function ask(url, init) {
+    const stop = new AbortController();
+    const timer = setTimeout(() => stop.abort(), NET_MS);
+    try {
+      const r = await fetch(url, Object.assign({ signal: stop.signal }, init));
+      // An answer cut off by the limit is no answer; one that is not JSON is read as none.
+      const d = await r.json().catch((e) => { if (stop.signal.aborted) throw e; return null; });
+      return { r, d };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // The Worker has answered: from here on the screens show what there is.
+  function heard() {
+    pollFails = 0;
+    if (!notYet()) return false;
+    st.seen = true;
+    return true;
+  }
 
   function scheduleFlush(ms = DEBOUNCE) {
     clearTimeout(flushTimer);
@@ -1592,7 +1632,7 @@
     let size = 20;
     for (const o of st.queue) {
       const n = JSON.stringify(o).length + 1;
-      if (out.length && (out.length >= MAX_BATCH || size + n > limit)) break;
+      if (out.length && (out.length >= batchCap || size + n > limit)) break;
       out.push(o);
       size += n;
     }
@@ -1607,15 +1647,19 @@
     const sent = nextBatch(keepalive ? 60000 : MAX_BODY);
     let again = false;
     try {
-      const r = await fetch(API + '/api/kitchen/' + code + '/ops', {
+      // Sent again after a lost answer, the same batch changes nothing: the Worker keeps what
+      // it has on an equal stamp (applyOps), so a batch that did land is a no-op the second time.
+      const { r, d } = await ask(API + '/api/kitchen/' + code + '/ops', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ops: sent }),
         keepalive,
       });
-      const d = await r.json().catch(() => null);
       if (refused(r.status, d)) return showNoCode();
+      if (r.status === 413 || r.status === 400) { wholeRefusal(sent, r.status, d); return undefined; }
       if (!r.ok || !d) throw new Error('status ' + r.status);
+      heard();
+      batchCap = Math.min(MAX_BATCH, batchCap * 2);
       const rejected = Array.isArray(d.rejected) ? sent.filter((s, i) => d.rejected.includes(i)) : [];
       st.queue = st.queue.filter((o) => !sent.some((s) => opKey(s) === opKey(o) && s.item.updatedAt === o.item.updatedAt));
       // Refused: sending it again would be refused again, so it leaves the queue, but it is
@@ -1639,6 +1683,40 @@
       inflight = false;
     }
     if (again) flush();
+  }
+
+  /* The Worker's answers for a whole batch, with nothing of it stored: 413 "too large" (the
+   * body), 413 "kitchen full" (the rows), and a 400 for a batch it will not read ("too many
+   * ops"). The same batch would get the same answer for ever, so it is not tried again as it
+   * is: it is halved until the op that cannot go is alone. That one leaves the queue for the
+   * refused list with its reason, like an op refused on its own, and the rest go on. */
+  function wholeRefusal(sent, status, d) {
+    const why = status === 413 ? (d && d.error === 'kitchen full' ? 'full' : 'big') : '';
+    if (sent.length > 1) {
+      batchCap = Math.ceil(sent.length / 2);
+      // A delete makes room, so those go first. (One op per record: the order is free.)
+      if (why === 'full') st.queue = st.queue.filter((o) => o.op === 'delete').concat(st.queue.filter((o) => o.op !== 'delete'));
+    } else {
+      batchCap = 1;
+      const o = sent[0];
+      st.queue = st.queue.filter((q) => !(opKey(q) === opKey(o) && q.item.updatedAt === o.item.updatedAt));
+      // As for an op refused on its own: a newer change to the same record that is waiting
+      // takes its place, and the page's own title fix is let go.
+      const keep = !o.auto && !st.queue.some((q) => opKey(q) === opKey(o));
+      if (keep) {
+        st.refused = st.refused.filter((x) => opKey(x) !== opKey(o));
+        st.refused.push(why ? Object.assign({}, o, { why }) : o);
+      }
+      computeView();
+      renderAll();
+      if (keep) {
+        drawRefused();
+        toast(`${refusedWhat(o)}: not saved.`);
+      }
+    }
+    save();
+    if (st.queue.length) scheduleFlush(0);
+    else settle();
   }
 
   // Take the server's copy, unless it is older than the one we have (a late answer).
@@ -1703,15 +1781,20 @@
     if (st.queue.length && !inflight) flush();
     polling = true;
     try {
-      const r = await fetch(API + '/api/kitchen/' + code + '?since=' + st.rev, { cache: 'no-store' });
-      const d = await r.json().catch(() => null);
+      const { r, d } = await ask(API + '/api/kitchen/' + code + '?since=' + st.rev, { cache: 'no-store' });
       if (refused(r.status, d)) return showNoCode();
       if (!r.ok || !d) throw new Error('status ' + r.status);
+      const first = heard();
       if (!d.unchanged) applyServer(d);
-      else fixTitles(); // the copy here is the server's latest
+      else if (!fixTitles() && first) { save(); renderAll(); } // the copy here is the server's latest
       if (!st.queue.length) settle();
     } catch (e) {
-      setNet(navigator.onLine ? 'error' : 'offline');
+      pollFails++;
+      // One missed poll is a blip, and the next is ten seconds away: the pill speaks when a
+      // change is waiting, or when the third in a row has failed.
+      if (!navigator.onLine) setNet('offline');
+      else if (st.queue.length || pollFails >= 3) setNet('error');
+      if (notYet()) renderAll(); // the first open: the screens say it cannot be reached
     } finally {
       polling = false;
     }
@@ -1735,8 +1818,9 @@
       pill.textContent = no ? `Offline. ${plural(no, 'change', 'changes')} not saved, tap to see` : n ? `Offline, ${plural(n, 'change', 'changes')} waiting` : 'Offline';
       pill.hidden = false;
     } else if (s === 'error') {
-      // Only ever a failed send or fetch: the queue is intact, so there is something to try again.
-      pill.textContent = 'Not synced yet. Tap to try again';
+      // Only ever a failed send or fetch: the queue is intact, so there is something to try
+      // again. With nothing waiting it is the fetching that failed, three times in a row.
+      pill.textContent = st.queue.length ? 'Not synced yet. Tap to try again' : "Can't reach the kitchen. Tap to try again";
       pill.hidden = false;
     } else if (no) {
       // Refused by the Worker: nothing to try again. The pill stays and opens the list.
@@ -1774,7 +1858,9 @@
   }
   // Why: the Worker answers with which ops it refused, not why, so a recipe is checked here
   // against the same rules; anything else gets the plain line.
-  const refusedWhy = (o) => (o.type === 'recipe' && o.op === 'upsert' && L.recipeProblem(o.item)) || 'It was not accepted.';
+  // A batch refused as a whole comes with its reason (why, set in wholeRefusal).
+  const WHY = { full: 'The kitchen is full. Nothing new can be saved until something is deleted.', big: 'It is too big to save.' };
+  const refusedWhy = (o) => WHY[o.why] || (o.type === 'recipe' && o.op === 'upsert' && L.recipeProblem(o.item)) || 'It was not accepted.';
   // A refused recipe goes back into its form; for the rest there is nothing to correct.
   const canReopen = (o) => o.type === 'recipe' && o.op === 'upsert' && typeof o.item.id === 'string';
   const refusedId = (o) => opKey(o) + '@' + o.item.updatedAt;
@@ -2073,8 +2159,8 @@
       startPolling();
     }
   });
-  window.addEventListener('online', () => { flush(); poll(); });
-  window.addEventListener('offline', () => setNet('offline'));
+  window.addEventListener('online', () => { if (notYet()) renderAll(); flush(); poll(); });
+  window.addEventListener('offline', () => { setNet('offline'); if (notYet()) renderAll(); });
 
   computeView();
   if (!splitOldDays()) renderAll();

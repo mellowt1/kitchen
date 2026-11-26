@@ -121,6 +121,8 @@ a:hover { color: #1F4A27; }
 /* The ticket rail: a steel bar the first row of tickets tucks under. */
 .rail { position: relative; z-index: 2; height: 10px; margin: 0 -8px; border-radius: 3px; background: #A9AFB5; border-bottom: 2px solid #7D848B; }
 .tickets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; margin-top: -5px; filter: drop-shadow(0 1px 1px rgba(42, 46, 51, .12)) drop-shadow(0 3px 8px rgba(42, 46, 51, .06)); }
+/* Before the kitchen has ever answered on this phone: one plain line under the rail, no tickets. */
+.tickets.wait { display: block; margin-top: 0; filter: none; }
 .day {
   position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 128px;
   padding: 16px 12px calc(12px + var(--zz) / 2); border: 0; background: var(--paper); text-align: left;
