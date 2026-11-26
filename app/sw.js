@@ -1,7 +1,11 @@
 // Kitchen offline cache: the app shell only. The data is kept by the page itself
 // (localStorage), so this never caches the Worker's answer.
-// The Pages workflow replaces CACHE with the commit on every publish, so phones pick up
-// the new files on the next launch. The value here is only used locally.
+// The Pages workflow replaces CACHE with the commit on every publish. One cache is one
+// version: it is filled once, at install, and the app's files are only ever served from it,
+// so a page never gets files from two versions. A new version waits until an open page asks
+// it to take over ('skip-waiting'); that page then reloads itself when nothing can be lost.
+// The value here is only used locally (with &sw=1): after a change to the files, unregister
+// the worker or change this name to see it.
 const CACHE = 'kitchen-dev';
 const FILES = [
   './',
@@ -18,11 +22,13 @@ const FILES = [
 const FONTS = /^https:\/\/fonts\.(googleapis|gstatic)\.com$/;
 
 self.addEventListener('install', (e) => {
-  // HTML is fetched with the cache name as a query so the GitHub Pages CDN cannot hand back the previous version.
+  // Every file is fetched with the cache name as a query, so neither the browser's cache nor
+  // the GitHub Pages CDN can hand back the previous version of one of them. All or nothing:
+  // if one file fails, this version is not installed and the one before stays.
+  // No skipWaiting here: with a version already running, this one waits to be asked (below).
   e.waitUntil(
     caches.open(CACHE)
-      .then((c) => c.addAll(FILES.map((f) => (f.endsWith('.html') || f === './' ? new Request(f + '?' + CACHE, { cache: 'reload' }) : new Request(f, { cache: 'reload' })))))
-      .then(() => self.skipWaiting())
+      .then((c) => c.addAll(FILES.map((f) => new Request(f + '?' + CACHE, { cache: 'reload' }))))
   );
 });
 
@@ -67,23 +73,33 @@ async function cacheFonts(urls) {
 
 self.addEventListener('message', (e) => {
   const d = e.data;
+  // A loaded page asks the new version to take over; it reloads itself once that is done.
+  if (d && d.type === 'skip-waiting') { self.skipWaiting(); return; }
   if (!d || d.type !== 'cache-fonts' || !Array.isArray(d.urls)) return;
   const urls = d.urls.filter((u) => typeof u === 'string' && /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u)).slice(0, 10);
   e.waitUntil(cacheFonts(urls));
 });
 
-// The app's own files and the two Google Fonts, cache first, refreshed in the background.
+// The app's own files: from this version's cache and from nowhere else, never refreshed in
+// place (a refreshed file would sit next to older ones). Anything not in it goes to the network.
+// The two Google Fonts: cache first, refreshed in the background.
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   const own = url.origin === self.location.origin;
   if (!own && !FONTS.test(url.origin)) return;
+  if (own) {
+    e.respondWith(
+      caches.open(CACHE).then((c) => c.match(e.request, { ignoreSearch: true })).then((hit) => hit || fetch(e.request))
+    );
+    return;
+  }
   e.respondWith(
-    caches.match(e.request, { ignoreSearch: own, ignoreVary: !own }).then((hit) => {
+    caches.match(e.request, { ignoreVary: true }).then((hit) => {
       const fetching = fetch(e.request).then((res) => {
         if (res && (res.ok || res.type === 'opaque')) {
           const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(own && e.request.mode === 'navigate' ? './' : e.request, copy));
+          caches.open(CACHE).then((c) => c.put(e.request, copy));
         }
         return res;
       }).catch(() => hit);

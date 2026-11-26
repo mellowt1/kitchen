@@ -2170,8 +2170,56 @@
   if (st.queue.length) scheduleFlush(300);
   startPolling();
 
+  /* A new version. The service worker serves one version per cache, and a new one waits
+   * until a loaded page asks it to take over. The page asks at once, and reloads itself once
+   * the new worker is in charge (controllerchange), but only when that cannot lose anything:
+   * no recipe being written, read or cooked, no timer running, no sheet open, nothing typed
+   * in a field, no Undo on offer. Otherwise it looks again each time the app is put away. */
+  const atRest = () => editing === undefined && openRecipe === null && !sheet && $('cook').hidden && !undoFn
+    && ![...timers.values()].some((t) => !t.done)
+    && !['addInput', 'topInput', 'findRecipe'].some((id) => $(id).value.trim())
+    && !(document.activeElement && document.activeElement.matches('input:not([type="checkbox"]), textarea, select'));
+  let newVersion = false; // a new worker has taken over; this page still runs the old files
+  let reloading = false;
+  function reloadIfNew() {
+    if (!newVersion || reloading || !atRest()) return;
+    // Once a minute at most, whatever happens: a reload must never be able to loop.
+    try {
+      if (Math.abs(Date.now() - Number(sessionStorage.getItem('kitchen.reloaded') || 0)) < 60000) return;
+      sessionStorage.setItem('kitchen.reloaded', String(Date.now()));
+    } catch (e) { /* no session storage: the flag below still makes it once per load */ }
+    reloading = true;
+    location.reload();
+  }
+
   if ('serviceWorker' in navigator && (!isLocal || params.get('sw') === '1')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    const sw = navigator.serviceWorker;
+    let controller = sw.controller;
+    sw.addEventListener('controllerchange', () => {
+      const was = controller;
+      controller = sw.controller;
+      if (!was) return; // the first visit: the worker takes the page it was installed from
+      newVersion = true;
+      reloadIfNew();
+    });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) reloadIfNew(); });
+    // Only a page under a worker asks: on the first visit there is no older version to replace.
+    const takeOver = (w) => { if (w && sw.controller) w.postMessage({ type: 'skip-waiting' }); };
+    let checked = Date.now();
+    sw.register('sw.js').then((reg) => {
+      // A version that is installed and waiting, or one still on its way in.
+      const watch = (w) => { if (w) w.addEventListener('statechange', () => { if (w.state === 'installed') takeOver(w); }); };
+      takeOver(reg.waiting);
+      watch(reg.installing);
+      reg.addEventListener('updatefound', () => watch(reg.installing));
+      // An app left open is never loaded again, so nothing would look for a new version:
+      // look when it comes back into view, ten minutes apart at most.
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden || Date.now() - checked < 600000) return;
+        checked = Date.now();
+        reg.update().catch(() => {});
+      });
+    }).catch(() => {});
     // On the first visit the page is not yet controlled, so the service worker never saw
     // the Google Fonts requests. Hand it the URLs the page loaded, to keep them offline.
     Promise.all([navigator.serviceWorker.ready, document.fonts ? document.fonts.ready : null]).then(([reg]) => {
