@@ -424,3 +424,16 @@ test('recipes: the Worker refuses the same recipes', { skip: !existsSync(WORKER)
   }
   assert.ok(refused > 30 && cases.length - refused > 30, `${refused} of ${cases.length}`);
 });
+
+test('a link names a week: #week=next, this or 2026-W50, as weeks from today', () => {
+  assert.equal(L.linkWeekOffset('next', '2026-12-06'), 1);
+  assert.equal(L.linkWeekOffset('this', '2026-12-06'), 0);
+  assert.equal(L.linkWeekOffset('2026-W50', '2026-12-06'), 1); // a Sunday: next week
+  assert.equal(L.linkWeekOffset('2026-W50', '2026-12-07'), 0); // the Monday after: this week
+  assert.equal(L.linkWeekOffset('2026-W49', '2026-12-08'), -1);
+  assert.equal(L.linkWeekOffset('2026-W53', '2026-12-27'), 1); // 2026 has a week 53
+  assert.equal(L.linkWeekOffset('2027-W01', '2026-12-27'), 2);
+  assert.equal(L.linkWeekOffset('2025-W53', '2025-06-01'), null); // 2025 has no week 53
+  for (const bad of ['2026-W54', '2026-W00', '2026-w50', 'junk', '', null, undefined]) assert.equal(L.linkWeekOffset(bad, '2026-12-06'), null, String(bad));
+  assert.equal(L.linkWeekOffset('2028-W10', '2026-12-06'), null); // more than a year away
+});

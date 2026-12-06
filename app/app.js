@@ -53,7 +53,7 @@
     if (CODE_RE.test(code)) {
       // Put it back in the address, so Add to Home Screen keeps it.
       params.set('c', code);
-      history.replaceState(null, '', location.pathname + '?' + params.toString());
+      history.replaceState(null, '', location.pathname + '?' + params.toString() + location.hash);
     }
   }
   if (!CODE_RE.test(code)) {
@@ -1930,6 +1930,28 @@
     renderWeek();
     renderShop();
   };
+  /* A link straight onto one week's Week view (Morning's Sunday "plan next week" card):
+   * #week=2026-W50 (or next), and &p=paul or &p=olivia for whose plan. It is read on load and when
+   * the hash changes, then taken off the address, so a reload or Add to Home Screen opens as usual.
+   * The ?c= and ?p= in the address work as before. */
+  function linkedWeek() {
+    if (!location.hash) return null;
+    const h = new URLSearchParams(location.hash.slice(1));
+    if (!h.has('week')) return null;
+    history.replaceState(null, '', location.pathname + location.search);
+    const by = L.linkWeekOffset(h.get('week'), today());
+    return by === null ? null : { by, who: L.PEOPLE.includes(h.get('p')) ? h.get('p') : null };
+  }
+  window.addEventListener('hashchange', () => {
+    const go = linkedWeek();
+    if (!go) return;
+    if (sheet) closeSheet();
+    if (!$('cook').hidden) closeCook();
+    if (go.who && go.who !== ui.who) { ui.who = go.who; saveUi(); }
+    if (go.by !== weekOffset) { railFrom = go.by > weekOffset ? 'r' : 'l'; weekOffset = go.by; shopTicket = ''; }
+    if (ui.tab !== 'week') setTab('week'); else renderWeek();
+    renderShop();
+  });
   $('prevWeek').addEventListener('click', () => goWeek(-1));
   $('nextWeek').addEventListener('click', () => goWeek(1));
   $('thisWeek').addEventListener('click', () => goWeek(0));
@@ -2166,6 +2188,14 @@
   window.addEventListener('online', () => { if (notYet()) renderAll(); flush(); poll(); });
   window.addEventListener('offline', () => { setNet('offline'); if (notYet()) renderAll(); });
 
+  // Opened from a link onto a week: the Week view of that week.
+  const linked = linkedWeek();
+  if (linked) {
+    weekOffset = linked.by;
+    ui.tab = 'week';
+    if (linked.who) ui.who = linked.who;
+    saveUi();
+  }
   computeView();
   if (!splitOldDays()) renderAll();
   if (!navigator.onLine) setNet('offline');

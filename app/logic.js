@@ -191,6 +191,15 @@
     const w = isoWeek(date);
     return w.week + ':' + w.day;
   }
+  /* A week named in a link (#week=2026-W50, or next / this), as weeks from today's week.
+   * null for anything else, a week that does not exist, or more than a year away. */
+  function linkWeekOffset(target, today) {
+    if (target === 'next') return 1;
+    if (target === 'this') return 0;
+    if (!/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(String(target)) || isoWeek(weekStart(target)).week !== target) return null;
+    const by = daysBetween(weekStart(isoWeek(today).week), weekStart(target)) / 7;
+    return Math.abs(by) <= 53 ? by : null;
+  }
 
   /* ---------- Whose plan, which meal (the Worker has the same keys) ---------- */
   // A day record is one meal of one person: '<YYYY-Www>:<mon..sun>:<person>:<meal>'.
@@ -670,7 +679,7 @@
   const api = {
     stepParts,
     AISLES, AISLE_KEYS, AISLE_NAME, guessAisle, cleanLine, titleCase,
-    WEEKDAYS, DAY_NAMES, MONTHS, localDate, addDays, daysBetween, isoWeek, weekStart, weekDays, dayName, dayMonth, longDate, weekRange, dateOfDayId, dayIdOf,
+    WEEKDAYS, DAY_NAMES, MONTHS, localDate, addDays, daysBetween, isoWeek, weekStart, weekDays, dayName, dayMonth, longDate, weekRange, dateOfDayId, dayIdOf, linkWeekOffset,
     PEOPLE, PERSON_NAME, MEALS, MEAL_NAME, mealId, isOldDayId, plannedRecipes,
     TF, BASE, GF, RES, DOUGH_DEFAULT, TWEAK_STEP, TWEAK_RANGE, doughCalc, grams, ballGrams, pctText, STEPS_NY, STEPS_GF, bakeNote,
     MIX_DAYS, mixDate, pizzaPlan, mixDueToday,
