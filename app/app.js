@@ -34,6 +34,9 @@
     ? apiParam
     : isLocal ? 'http://localhost:8787' : 'https://paul-hub.paul-o-a04.workers.dev').replace(/\/+$/, '');
   const wide = matchMedia('(min-width: 900px)');
+  // The kit's motion lives in app.css: one curve, and the timings (150ms each under reduced motion).
+  const kitMs = (name, fallback) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || fallback;
+  const kitEase = () => getComputedStyle(document.documentElement).getPropertyValue('--ease').trim() || 'ease-out';
 
   /* ---------- Storage (every access guarded; private mode can throw) ---------- */
   const store = {
@@ -246,8 +249,8 @@
       { ...at(a, a.top, a.height), opacity: 1 },
       { ...at(b, top, h), opacity: 1, offset: 0.75 },
       { ...at(b, top, h), opacity: 0 },
-    ], { duration: 400, easing: 'cubic-bezier(.2, .7, .2, 1)' });
-    el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], { duration: 400, easing: 'ease-out' });
+    ], { duration: kitMs('--t-sheet', 450), easing: kitEase() });
+    el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], { duration: kitMs('--t-sheet', 450), easing: kitEase() });
     run.onfinish = run.oncancel = () => ghost.remove();
   }
   const recipeCard = () => document.querySelector('#recipeView .rcard');
@@ -354,12 +357,11 @@
   let sheet = null; // { kind, ... }
   let sheetOpener = null;
 
-  // Overlays slide away instead of vanishing: 'closing' plays the way out, then it is hidden.
-  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function leave(el, ms, done) {
-    if (reduced()) { done(); return 0; }
+  // Overlays slide away instead of vanishing: 'closing' plays the way out over --t-exit (a fade
+  // under reduced motion), then it is hidden.
+  function leave(el, done) {
     el.classList.add('closing');
-    return setTimeout(() => { el.classList.remove('closing'); done(); }, ms);
+    return setTimeout(() => { el.classList.remove('closing'); done(); }, kitMs('--t-exit', 200));
   }
   let sheetOut = 0;
   function openSheet(state, html) {
@@ -375,7 +377,7 @@
   function closeSheet() {
     if (!sheet) return;
     sheet = null;
-    sheetOut = leave($('sheet'), 200, () => { $('sheet').hidden = true; $('sheetBody').innerHTML = ''; });
+    sheetOut = leave($('sheet'), () => { $('sheet').hidden = true; $('sheetBody').innerHTML = ''; });
     if (sheetOpener && document.contains(sheetOpener)) sheetOpener.focus({ preventScroll: true });
   }
 
@@ -1204,7 +1206,7 @@
   function closeCook() {
     if ($('cook').hidden || $('cook').classList.contains('closing')) return;
     keepAwake(false);
-    cookOut = leave($('cook'), 220, () => { $('cook').hidden = true; $('cook').innerHTML = ''; });
+    cookOut = leave($('cook'), () => { $('cook').hidden = true; $('cook').innerHTML = ''; });
     if (cookOpener && document.contains(cookOpener)) cookOpener.focus({ preventScroll: true });
   }
   function cookSpot() {
@@ -1575,7 +1577,7 @@
   function hideToast() {
     undoFn = null;
     if ($('toast').hidden) return;
-    toastOut = leave($('toast'), 180, () => { $('toast').hidden = true; });
+    toastOut = leave($('toast'), () => { $('toast').hidden = true; });
   }
 
   /* ---------- Render all ---------- */
@@ -1912,6 +1914,8 @@
   }
 
   /* ---------- Events ---------- */
+  // WebKit applies :active (the press) on touch only when a touchstart listener is there.
+  document.addEventListener('touchstart', () => {}, { passive: true });
   document.addEventListener('click', (e) => {
     const tabBtn = e.target.closest('[data-tab]');
     if (tabBtn) { setTab(tabBtn.dataset.tab); return; }

@@ -22,8 +22,13 @@
   --tomato-ink: #9A3A2E;
   --tomato-line: #F0C2BB;
   --today: #D23A2F;
-  --basil: #2F6B3A;
+  --basil: #2F6B3A;       /* vegetarian only */
   --basil-bg: #E2EEE3;
+  /* Done, the green every app shares (the kit): a fill with white on it, and a deeper step for
+   * text and thin lines (5.6:1 on paper). Red stays Kitchen's own: tonight, the action, the count. */
+  --done: oklch(.66 .14 160);
+  --done-text: oklch(.50 .12 160);
+  --on-done: #FFFFFF;
   --sans: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --narrow: 75%;          /* the condensed cut, for heads and numbers */
   --semi: 87.5%;
@@ -31,11 +36,27 @@
   --torn: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--zz) 100%;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
-  /* Motion: quiet. Short, eased out, never past the mark, never looping. */
-  --out: cubic-bezier(.2, .7, .2, 1);
-  --dur-press: 140ms;
-  --dur-move: 280ms;
+  /* Motion: the shared kit (approved 2026-12-06, the same names as To-do and Morning): one curve,
+   * four timings. Nothing overshoots, nothing loops. app.js reads --t-exit and --t-sheet. */
+  --ease: cubic-bezier(.32, .72, 0, 1);     /* the only curve */
+  --ease-out: cubic-bezier(.23, 1, .32, 1);  /* only for stroke draws: a strike, tonight's red edge */
+  --t-press: 120ms;    /* a tap answers */
+  --t-exit: 200ms;     /* leaving is quicker */
+  --t-move: 300ms;     /* tickets, numbers, the plan switch, a tab */
+  --t-sheet: 450ms;    /* the sheet, Cook, a ticket opening into its recipe */
+  --press: .97;        /* what a tap scales to; 1 under reduced motion */
+  /* The older names, kept for what still reads them. */
+  --out: var(--ease);
+  --dur-press: var(--t-press);
+  --dur-move: var(--t-move);
+  --dur-exit: var(--t-exit);
 }
+/* Reduced motion: nothing moves, only opacity and colour change, over 150ms. */
+@media (prefers-reduced-motion: reduce) {
+  :root { --t-press: 150ms; --t-exit: 150ms; --t-move: 150ms; --t-sheet: 150ms; --press: 1; }
+}
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
 
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -52,6 +73,12 @@ input, textarea { caret-color: var(--tomato); }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .5; }
+/* Press (the kit): every tap gives a little, to .97 over --t-press, and comes back. It rides on the
+ * scale property, so it never fights a transform a ticket already has (the flip deck's step back, a
+ * settle). A rule with its own transition lists scale in it too. The thumb index is dragged, not pressed. */
+:where(button) { transition: scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease), background-color var(--t-press) var(--ease), color var(--t-press) var(--ease); }
+:where(button):not(:disabled):active { scale: var(--press); }
+.thumb:active { scale: none; }
 a { color: var(--basil); }
 a:hover { color: #1F4A27; }
 [hidden] { display: none !important; }
@@ -110,9 +137,9 @@ a:hover { color: #1F4A27; }
 .banner b { font-weight: 800; font-stretch: var(--semi); text-transform: uppercase; letter-spacing: .03em; color: var(--tomato); }
 .seg.who { position: relative; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
 /* Whose plan: one white thumb that slides to the name. */
-.seg.who::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 4px); border-radius: 9px; background: var(--paper); box-shadow: 0 1px 2px rgba(20, 21, 24, .18); transition: transform var(--dur-move) var(--out); }
+.seg.who::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 4px); border-radius: 9px; background: var(--paper); box-shadow: 0 1px 2px rgba(20, 21, 24, .18); transition: transform var(--t-move) var(--ease); }
 .seg.who[data-on="olivia"]::before { transform: translateX(calc(100% + 2px)); }
-.seg.who button { position: relative; transition: color var(--dur-move) var(--out); }
+.seg.who button { position: relative; transition: color var(--t-move) var(--ease), scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease); }
 .seg.who button[aria-checked="true"] { background: none; box-shadow: none; }
 .seg .dot { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 999px; background: var(--tomato); vertical-align: middle; }
 .seg.meals { margin: 0; }
@@ -138,25 +165,26 @@ a:hover { color: #1F4A27; }
 .day.today::before { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 3px; background: var(--tomato); transform-origin: 0 50%; }
 .slot { position: relative; display: flex; flex-direction: column; min-width: 0; }
 .slot > .day { flex-grow: 1; }
-.day { transition: opacity .4s ease, transform var(--dur-press) var(--out); }
+.day { transition: scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease), background-color var(--t-move) var(--ease); }
 /* Tonight's dinner, cooked: a ring that fills with a tick. */
 .cook-btn {
   position: absolute; top: 9px; right: 4px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: none;
   display: flex; align-items: center; justify-content: center; color: var(--faint);
-  transition: color var(--dur-move) var(--out), transform var(--dur-press) var(--out);
+  transition: color var(--t-move) var(--ease), scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease);
 }
 .cook-btn .ico { stroke-width: 1.8; }
 /* Tap areas. Where a control is drawn smaller than 44px, an unseen ::after makes up the rest,
  * so the look stays and a messy thumb still lands. */
 .cook-btn::after { content: ''; position: absolute; inset: -2px; }
-.cook-btn.on { color: var(--basil); }
-/* A struck line draws from left to right, once, when it is struck. */
+.cook-btn.on { color: var(--done-text); }
+/* A struck line draws from left to right, once, when it is struck: the words go small grey (quiet),
+ * the line through them is the done green. Cooked, ticked off, had, an ingredient that is out. */
 .ttl.struck {
   color: var(--muted2);
-  background: linear-gradient(currentColor, currentColor) 0 58% / 100% 1.5px no-repeat;
+  background: linear-gradient(var(--done-text), var(--done-text)) 0 58% / 100% 1.5px no-repeat;
   -webkit-box-decoration-break: clone; box-decoration-break: clone;
 }
-.ttl.draw { animation: draw .32s var(--out) both; }
+.ttl.draw { animation: draw var(--t-move) var(--ease-out) both; }
 @keyframes draw { from { background-size: 0 1.5px; } }
 .day-what { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex-grow: 1; }
 /* One line per meal: the meal's name over what it is, servings on the right. */
@@ -193,8 +221,8 @@ a:hover { color: #1F4A27; }
 .tk-go .ico { stroke-width: 2; }
 /* A number that changed turns over: the new one comes up from below. */
 .num { display: inline-block; overflow: hidden; vertical-align: bottom; padding-top: .08em; }
-.tick { display: inline-block; animation: turn .24s var(--out) backwards; }
-.tick2 { display: inline-block; animation: turn2 .24s var(--out) backwards; }
+.tick { display: inline-block; animation: turn var(--t-move) var(--ease) backwards; }
+.tick2 { display: inline-block; animation: turn2 var(--t-move) var(--ease) backwards; }
 @keyframes turn { from { transform: translateY(40%); opacity: 0; } }
 @keyframes turn2 { from { transform: translateY(40%); opacity: 0; } }
 
@@ -210,7 +238,7 @@ a:hover { color: #1F4A27; }
 .add input { flex-grow: 1; min-width: 0; min-height: 44px; border: 0; background: none; font-size: 16px; padding: 8px 0; outline: none; }
 .add input::placeholder { color: var(--muted2); }
 .add-btn { width: 44px; height: 44px; border: 0; border-radius: 9px; background: var(--tomato); color: #fff; font-size: 24px; line-height: 1; padding: 0; flex-shrink: 0; }
-.add:not([hidden]) { animation: show var(--dur-move) var(--out) backwards; }
+.add:not([hidden]) { animation: show var(--t-move) var(--ease) backwards; }
 @keyframes show { from { opacity: 0; transform: translateY(-4px); } }
 /* The rail, with a clip for each ticket: the one on screen wide, the done ones red. */
 .shop-pass { margin-bottom: -14px; }
@@ -221,15 +249,15 @@ a:hover { color: #1F4A27; }
 .pip::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: 0; z-index: 3; }
 .pip::before {
   content: ''; position: absolute; top: 0; left: 50%; width: 18px; height: 12px; margin-left: -9px; border-radius: 0 0 4px 4px; background: #B5BAC0;
-  transition: width var(--dur-move) var(--out), margin var(--dur-move) var(--out), background var(--dur-move) var(--out);
+  transition: width var(--t-move) var(--ease), margin var(--t-move) var(--ease), background var(--t-move) var(--ease);
 }
 .pip.on::before { width: 28px; margin-left: -14px; background: var(--steel); }
-.pip.done::before { background: var(--tomato); }
-.pip.on.done::before { background: var(--tomato-ink); }
+.pip.done::before { background: var(--done); }
+.pip.on.done::before { background: var(--done-text); }
 .shop-tickets { display: flex; flex-direction: column; gap: 14px; }
 .sticket { display: flex; flex-direction: column; padding: 16px 18px calc(24px + var(--zz) / 2); background: var(--paper); touch-action: pan-y; }
-.sticket.in-r, .sticket.in-r2 { animation: in-r var(--dur-move) var(--out) backwards; }
-.sticket.in-l, .sticket.in-l2 { animation: in-l var(--dur-move) var(--out) backwards; }
+.sticket.in-r, .sticket.in-r2 { animation: in-r var(--t-move) var(--ease) backwards; }
+.sticket.in-l, .sticket.in-l2 { animation: in-l var(--t-move) var(--ease) backwards; }
 @keyframes in-r { from { opacity: 0; transform: translateX(16px); } }
 @keyframes in-l { from { opacity: 0; transform: translateX(-16px); } }
 .st-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 2px dashed var(--dash); }
@@ -242,17 +270,17 @@ a:hover { color: #1F4A27; }
 .sline { display: flex; align-items: center; gap: 6px; min-height: 56px; border-bottom: 1.5px dashed var(--row); }
 .stick { flex-grow: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0; border: 0; background: none; text-align: left; }
 .sname { flex-grow: 1; min-width: 0; font-size: 18px; font-weight: 500; overflow-wrap: anywhere; }
-.sqty { flex-shrink: 0; font-size: 16px; font-weight: 800; font-stretch: 78%; color: var(--muted); text-align: right; white-space: nowrap; transition: color var(--dur-move) var(--out); }
+.sqty { flex-shrink: 0; font-size: 16px; font-weight: 800; font-stretch: 78%; color: var(--muted); text-align: right; white-space: nowrap; transition: color var(--t-move) var(--ease); }
 .stick[aria-checked="true"] .sqty, .sline.have .sqty { color: var(--muted2); }
 .sline.home .sqty { margin-right: 6px; }
 .hv, .nd {
   flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px; background: var(--ground); color: var(--ink);
   display: flex; align-items: center; justify-content: center;
-  transition: background var(--dur-move) var(--out), color var(--dur-move) var(--out), transform var(--dur-press) var(--out);
+  transition: background-color var(--t-move) var(--ease), color var(--t-move) var(--ease), scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease);
 }
 .hv .ico { stroke-width: 2.4; }
 .nd { color: var(--tomato); }
-.hv.on { background: var(--ink); color: #fff; }
+.hv.on { background: var(--done); color: var(--on-done); }
 .nd.on { background: var(--tomato); color: #fff; }
 .always { min-height: 44px; padding: 0 6px; border: 0; background: none; flex-shrink: 0; white-space: nowrap; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
 .sdel { width: 44px; height: 44px; margin-right: -12px; border: 0; background: none; color: var(--faint); padding: 0; flex-shrink: 0; }
@@ -261,7 +289,7 @@ a:hover { color: #1F4A27; }
 .staple::after { content: ''; position: absolute; inset: -5.5px 0; }
 .staple { position: relative; min-width: 44px; min-height: 36px; padding: 0 12px; border: 1.5px dashed var(--dash); border-radius: 999px; background: none; color: var(--muted2); font-size: 14px; }
 .tnav { display: flex; justify-content: space-between; }
-.alldone { display: flex; align-items: center; justify-content: space-between; color: var(--basil); animation: show var(--dur-move) var(--out) backwards; }
+.alldone { display: flex; align-items: center; justify-content: space-between; color: var(--done-text); animation: show var(--t-move) var(--ease) backwards; }
 .alldone > .ico { width: 40px; height: 40px; stroke-width: 2.4; }
 .empty-note { margin: 0; padding: 18px 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
 
@@ -348,7 +376,7 @@ a:hover { color: #1F4A27; }
   min-height: 340px; max-height: 68vh; overflow: hidden; padding: 22px 20px calc(24px + var(--zz) / 2); border: 0; background: var(--paper); text-align: left;
   -webkit-mask: var(--torn); mask: var(--torn);
   transform: scale(.95); opacity: .55; transform-origin: 50% 0;
-  transition: transform var(--dur-move) var(--out), opacity var(--dur-move) var(--out);
+  transition: transform var(--t-move) var(--ease), opacity var(--t-move) var(--ease), scale var(--t-press) var(--ease);
 }
 .fcard.on { transform: none; opacity: 1; }
 .f-top { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 2px dashed var(--dash); }
@@ -393,10 +421,10 @@ a:hover { color: #1F4A27; }
 /* An ingredient taps off once it is out; a step taps on to keep your place. */
 .ings-tap li { display: block; padding: 0; }
 .ings-tap button { display: grid; grid-template-columns: 5.6em minmax(0, 1fr); gap: 14px; width: 100%; padding: 11px 0; border: 0; background: none; text-align: left; font-size: 17px; line-height: 1.3; }
-.ings-tap .q { transition: color var(--dur-move) var(--out); }
+.ings-tap .q { transition: color var(--t-move) var(--ease); }
 .ings-tap button[aria-pressed="true"] .q { color: var(--muted2); }
 .steps-tap { gap: 4px; }
-.steps-tap li { margin: 0 -10px 0 -8px; padding: 10px 10px 10px 8px; border-radius: 6px; cursor: pointer; transition: background var(--dur-move) var(--out), box-shadow var(--dur-move) var(--out), opacity var(--dur-move) var(--out); }
+.steps-tap li { margin: 0 -10px 0 -8px; padding: 10px 10px 10px 8px; border-radius: 6px; cursor: pointer; transition: background var(--t-move) var(--ease), box-shadow var(--t-move) var(--ease), opacity var(--t-move) var(--ease); }
 .steps-tap li.at { background: var(--ground); box-shadow: inset 3px 0 0 var(--tomato); }
 /* Steps already done: small grey, their amounts off the red wash. A timer keeps its own colours. */
 .steps-tap li.past, .steps-tap li.past .n { color: var(--muted2); }
@@ -410,10 +438,10 @@ a:hover { color: #1F4A27; }
 .tmr {
   position: relative; display: inline-flex; align-items: center; gap: 5px; vertical-align: 1px; min-height: 30px; padding: 0 11px 0 9px; border: 0; border-radius: 999px;
   background: var(--steel); color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
-  transition: background var(--dur-move) var(--out), transform var(--dur-press) var(--out);
+  transition: background-color var(--t-move) var(--ease), scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease);
 }
 .tmr.run { background: var(--tomato); }
-.tmr.up { background: var(--basil); }
+.tmr.up { background: var(--done-text); }
 .cook-cta {
   position: sticky; bottom: calc(96px + var(--safe-b)); z-index: 5; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px;
   font-size: 20px; font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; letter-spacing: .05em; box-shadow: 0 6px 18px rgba(210, 58, 47, .25);
@@ -623,29 +651,28 @@ a:hover { color: #1F4A27; }
 .ghost { position: fixed; z-index: 15; background: var(--paper); box-shadow: 0 6px 24px rgba(42, 46, 51, .12); pointer-events: none; }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Overlays come in from where they live and go back there when closed. */
-  .sheet { animation: rise var(--dur-move) var(--out); }
+  /* Overlays come in from where they live and go back there when closed: in over --t-sheet, out
+   * over --t-exit (leaving is quicker), both on the kit's one curve. */
+  .sheet { animation: rise var(--t-sheet) var(--ease); }
   @keyframes rise { from { transform: translateY(100%); } }
-  .sheet-wrap:not([hidden]) .scrim { animation: fade-in .22s ease; }
-  .sheet-wrap.closing .sheet { animation: sink .2s cubic-bezier(.4, 0, 1, 1) forwards; }
-  .sheet-wrap.closing .scrim { animation: fade-out .2s ease forwards; }
+  .sheet-wrap:not([hidden]) .scrim { animation: fade-in var(--t-sheet) var(--ease); }
+  .sheet-wrap.closing .sheet { animation: sink var(--t-exit) var(--ease) forwards; }
+  .sheet-wrap.closing .scrim { animation: fade-out var(--t-exit) var(--ease) forwards; }
   @keyframes sink { to { transform: translateY(100%); } }
-  @keyframes fade-in { from { opacity: 0; } }
-  @keyframes fade-out { to { opacity: 0; } }
-  .cook:not([hidden]) { animation: cook-in var(--dur-move) var(--out); }
-  .cook.closing { animation: cook-out .22s cubic-bezier(.4, 0, 1, 1) forwards; }
+  .cook:not([hidden]) { animation: cook-in var(--t-sheet) var(--ease); }
+  .cook.closing { animation: cook-out var(--t-exit) var(--ease) forwards; }
   @keyframes cook-in { from { opacity: 0; transform: translateY(24px); } }
   @keyframes cook-out { to { opacity: 0; transform: translateY(24px); } }
-  .toast:not([hidden]) { animation: toast-in .24s var(--out); }
-  .toast.closing { animation: toast-out .18s ease forwards; }
+  .toast:not([hidden]) { animation: toast-in var(--t-move) var(--ease); }
+  .toast.closing { animation: toast-out var(--t-exit) var(--ease) forwards; }
   @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } }
   @keyframes toast-out { to { opacity: 0; transform: translate(-50%, 8px); } }
   /* A tab or a screen in Recipes comes in with a few pixels of rise. The Week has its own settle. */
-  .view.on:not(#v-week), #recipesHome:not([hidden]), #recipeView:not([hidden]), #recipeForm:not([hidden]) { animation: view-in .22s var(--out) backwards; }
+  .view.on:not(#v-week), #recipesHome:not([hidden]), #recipeView:not([hidden]), #recipeForm:not([hidden]) { animation: view-in var(--t-move) var(--ease) backwards; }
   @keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
   /* The tickets settle down from the rail, a few pixels, one just after the other; a switch of
    * week or plan brings them in from its side. Tonight's red edge draws once they are in. */
-  .tickets.drop > * { animation: hang .34s var(--out) backwards; }
+  .tickets.drop > * { animation: hang var(--t-move) var(--ease) backwards; }
   .tickets.drop.from-r > * { animation-name: from-r; }
   .tickets.drop.from-l > * { animation-name: from-l; }
   .tickets.drop > :nth-child(2) { animation-delay: 32ms; } .tickets.drop > :nth-child(3) { animation-delay: 64ms; }
@@ -655,24 +682,26 @@ a:hover { color: #1F4A27; }
   @keyframes hang { from { transform: translateY(-6px); opacity: 0; } }
   @keyframes from-r { from { transform: translateX(12px); opacity: 0; } }
   @keyframes from-l { from { transform: translateX(-12px); opacity: 0; } }
-  .tickets.drop .day.today::before { animation: edge .45s var(--out) .42s backwards; }
+  .tickets.drop .day.today::before { animation: edge var(--t-move) var(--ease-out) .36s backwards; }
   @keyframes edge { from { transform: scaleX(0); } }
   /* A dinner just planned: its paper fills the empty clip. */
-  .slot.fresh { animation: fill var(--dur-move) var(--out) backwards; }
+  .slot.fresh { animation: fill var(--t-move) var(--ease) backwards; }
   @keyframes fill { from { opacity: 0; transform: scale(.96); } }
-  /* Anything pressed gives a little and comes back. */
-  .day, .tk-total, .round, .btn, .stick, .pip, .hv, .nd, .cook-btn, .tmr, .ings-tap button, .seg button, .tab, .staple { transition: transform var(--dur-press) var(--out), opacity .4s ease, background var(--dur-move) var(--out), color var(--dur-move) var(--out); }
-  .day:active, .tk-total:active, .round:active, .btn:active, .pip:active, .hv:active, .nd:active, .cook-btn:active, .tmr:active, .seg button:active, .tab:active, .staple:active { transform: scale(.96); }
-  .stick:active, .ings-tap button:active { transform: scale(.985); }
 }
 @media (prefers-reduced-motion: reduce) {
+  /* Nothing moves. The sheet, Cook and the toast fade in and out (150ms, from the tokens); a tap
+   * dims instead of giving; a strike, a number or a ticket that changed is simply there. */
   .ttl.draw, .tick, .tick2, .sticket, .alldone, .add:not([hidden]) { animation: none !important; }
-  .fcard { transition: none; }
+  .fcard { transition: opacity var(--t-move) var(--ease); }
   .seg.who::before { transition: none; }
+  .sheet, .sheet-wrap:not([hidden]) .scrim, .cook:not([hidden]), .toast:not([hidden]) { animation: fade-in var(--t-sheet) var(--ease); }
+  .sheet-wrap.closing .sheet, .sheet-wrap.closing .scrim, .cook.closing, .toast.closing { animation: fade-out var(--t-exit) var(--ease) forwards; }
+  :where(button:not(.thumb)):not(:disabled):active { opacity: .6; }
 }
 @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
-  .sheet { animation: pop .16s ease-out; }
+  /* The laptop's sheet is a card in the middle: it comes up from 98% and goes back. */
+  .sheet { animation: pop var(--t-sheet) var(--ease); }
   @keyframes pop { from { transform: scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
-  .sheet-wrap.closing .sheet { animation: unpop .16s ease-in forwards; }
+  .sheet-wrap.closing .sheet { animation: unpop var(--t-exit) var(--ease) forwards; }
   @keyframes unpop { to { transform: scale(.98); opacity: 0; } }
 }

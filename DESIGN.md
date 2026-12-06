@@ -20,6 +20,8 @@ colors:
   tomato-ink: "#9A3A2E"
   tomato-line: "#F0C2BB"
   basil: "#2F6B3A"
+  done: "oklch(.66 .14 160)"
+  done-text: "oklch(.50 .12 160)"
 typography:
   display:
     fontFamily: "Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif"
@@ -232,7 +234,7 @@ The world came from a concept-seed roll (seed `0e60e3f7`, candidate 1 of 7, "The
 
 ## Colors
 
-A near-neutral cool-grey kitchen with one warm red and one green used only for meaning.
+A near-neutral cool-grey kitchen with one warm red, and green used only for meaning: the shared done green, and basil for vegetarian.
 
 ### Primary
 - **Ticket Red** (tomato): tonight's day name and flag, the pizza-night title, primary buttons, the Add buttons, the active tab bar marker, the active thumb-index letter, recipe index letters, step numbers, receipt counts, the text caret. Small red text sits on paper, not on the counter.
@@ -241,7 +243,8 @@ A near-neutral cool-grey kitchen with one warm red and one green used only for m
 - **Red Hairline** (tomato-line): the underline of red text links and the border of the out-of-sync pill.
 
 ### Secondary
-- **Basil** (basil): meaning only. The Vegetarian tag and leaf, a ticked shopping box, plain links. Never decoration.
+- **Done Green** (done, done-text): the green the owner's apps share for done (the shared kit, 2026-12-06). The fill (`oklch(.66 .14 160)`, white on it) for a had tick on Got these? and a finished aisle's clip on the rail; the deeper step (`oklch(.50 .12 160)`, 5.6:1 on paper) for thin lines and text: the line drawn through anything struck (a cooked dinner, a line ticked off, an ingredient that is out), the cooked ring once on, the all-got tick, a timer that is up (as a fill under white). The words it strikes stay small grey.
+- **Basil** (basil): vegetarian. The Vegetarian tag and leaf (and the rare plain link). Never decoration, never done.
 
 ### Neutral
 - **Steel Counter** (ground): the page background, Cook mode's ground, field fills inside cards.
@@ -262,7 +265,7 @@ A near-neutral cool-grey kitchen with one warm red and one green used only for m
 
 **The Light Counter Rule.** No black blocks and no dark panels. Ink is graphite, the total ticket is pale red, the rail is a mid-grey bar. The only dark surface is the transient toast.
 
-**The Meaning-Only Green Rule.** Basil means vegetarian or done. If it is neither, it is not green.
+**The Meaning-Only Green Rule.** Done green means done, basil means vegetarian. If it is neither, it is not green. Red is never done: it is tonight, the thing to press and the count.
 
 **The Quiet Is Grey Rule.** Something that is over (a day gone by, a line ticked off, a step done) goes quiet by turning small grey, never by opacity: faded text fell to 2.6:1, small grey keeps 4.5:1 or better on paper and on the counter.
 
@@ -336,19 +339,21 @@ Rounded, solid and plain; they sit on the counter, not on the paper.
 - **Disabled:** half opacity, default cursor.
 
 ### Day ticket (signature)
-A white torn ticket under the rail. Day name in condensed 800 uppercase (red when it is today, with a 3px red edge just under the rail), a dashed rule, then one line per meal: the dinner in the ticket voice with servings ("× 2") right-aligned. An empty day is a dashed clip holding only a drawn plus. Tonight's planned dinner has a ring button top right that marks it cooked: the title is struck through and the ticket goes quiet, as past days do: every word on it in small grey, and the paper sunk a little into the counter (paper at 62%); the words themselves are never faded (tonight keeps its red day name and edge). The eighth slot is the total ticket: pale red wash, 4px radius, a 56px condensed red dinner count and, bottom right, the cart with what is left to buy.
+A white torn ticket under the rail. Day name in condensed 800 uppercase (red when it is today, with a 3px red edge just under the rail), a dashed rule, then one line per meal: the dinner in the ticket voice with servings ("× 2") right-aligned. An empty day is a dashed clip holding only a drawn plus. Tonight's planned dinner has a ring button top right that marks it cooked: the ring turns done green, the title is struck through with a done-green line and the ticket goes quiet, as past days do: every word on it in small grey, and the paper sunk a little into the counter (paper at 62%); the words themselves are never faded (tonight keeps its red day name and edge). The eighth slot is the total ticket: pale red wash, 4px radius, a 56px condensed red dinner count and, bottom right, the cart with what is left to buy.
 
 ### Aisle tickets (Shopping)
-The list is walked one ticket at a time, hung under the same rail. The rail carries one clip per ticket (the one on screen wide and graphite, done ones red; a clip is a button). First "Got these?" (what keeps: rice, tins, spices): each line has a have tick and a need cart; the line just had offers "Always", and the always-in-the-house things sit under it as dashed chips that put one back. Then one ticket per aisle of what to buy, then a Pantry ticket for what was needed. Lines carry no dish names: the item, and its quantity in the hard column. A tap draws a line through the item; a finished ticket goes quiet and the next open one slides in. Swipe sideways or use the arrows under the ticket. The header says how many are left ("14 TO GO"); a red round + opens the add field.
+The list is walked one ticket at a time, hung under the same rail. The rail carries one clip per ticket (the one on screen wide and graphite, done ones done green; a clip is a button). First "Got these?" (what keeps: rice, tins, spices): each line has a have tick (filled done green once had) and a need cart (filled red once needed); the line just had offers "Always", and the always-in-the-house things sit under it as dashed chips that put one back. Then one ticket per aisle of what to buy, then a Pantry ticket for what was needed. Lines carry no dish names: the item, and its quantity in the hard column. A tap draws a line through the item; a finished ticket goes quiet and the next open one slides in. Swipe sideways or use the arrows under the ticket. The header says how many are left ("14 TO GO"); a red round + opens the add field.
 
 ### Flip through (Recipes)
 A list / flip switch (two drawn icons on the seg track) beside the add button. Flip hangs one torn ticket per recipe from the rail, in A to Z order and filtered by the search: the red index letter and time over a 2px dashed break, the short title in the ticket voice (hyphenated, never broken mid-word), the bracket under it, the ingredient names joined by middots, and a small uppercase count of ingredients and steps at the foot. Swiped sideways with snap; the middle ticket is in full, its neighbours sit at 95% and 55% at the edges. A tap on a side ticket brings it to the middle, a tap on the middle one opens it, and coming back lands on the same ticket. Arrows and "3 / 36" under the deck; the arrow keys work too.
 
 ### Recipe on the counter
-Plan it and Edit are round icons in the top bar (from the week, Change takes Plan it's place). The stepper shows a person glyph and the count, the time a clock glyph. Ingredients tap off once they are out (struck, name and amount in small grey). In the method, an ingredient's scaled amount sits where it is used, on the red wash ("400 g beef"), and a time is a graphite timer pill that counts down in red and turns basil when it is up (with a buzz). A tap on a step keeps your place: a ground fill with a 3px red edge, earlier steps in small grey with their amounts off the red wash. One full-width red COOK button stays above the tabs.
+Plan it and Edit are round icons in the top bar (from the week, Change takes Plan it's place). The stepper shows a person glyph and the count, the time a clock glyph. Ingredients tap off once they are out (struck, name and amount in small grey). In the method, an ingredient's scaled amount sits where it is used, on the red wash ("400 g beef"), and a time is a graphite timer pill that counts down in red and turns done green when it is up (with a buzz). A tap on a step keeps your place: a ground fill with a 3px red edge, earlier steps in small grey with their amounts off the red wash. One full-width red COOK button stays above the tabs.
 
 ### Motion
-Quiet, and only when something changed. 140ms presses (everything pressed scales to 96%, rows to 98.5%), 280ms moves on one ease-out curve (cubic-bezier(.2, .7, .2, 1)), no overshoot, nothing that loops. Tickets settle 6px down from the rail with a 32ms stagger when the Week opens; a switch of week or plan brings them 12px in from its side; tonight's red edge draws once after. A dinner just planned fills its clip from 96%. A strike draws left to right over 320ms. A number that changed turns over from below. The whose-plan thumb slides. A ticket opens into its recipe: a blank sheet of paper grows from the ticket to the recipe's place over 400ms while the recipe fades in under it, and Back folds it into the same ticket (not view transitions: WebKit crashed snapshotting the torn paper). Tabs and the screens inside Recipes come in with 6px of rise over 220ms; the sheet rises from the bottom and sinks back when closed, Cook slides up and away, the toast slides in and out. Reduced motion turns all of it off.
+The shared kit (approved 2026-12-06, the same tokens as To-do and Morning): one curve, `--ease: cubic-bezier(.32, .72, 0, 1)`, and four timings: press `--t-press` 120ms, exit `--t-exit` 200ms, move `--t-move` 300ms, sheet `--t-sheet` 450ms. `--ease-out: cubic-bezier(.23, 1, .32, 1)` is only for stroke draws (a strike, tonight's red edge). Nothing overshoots and nothing loops; the older names (`--out`, `--dur-press`, `--dur-move`) point at the kit's.
+
+Quiet, and only when something changed. Every tap presses to 97% over 120ms and comes back (on the `scale` property, so it never fights a ticket's own transform; the thumb index is dragged, not pressed). Tickets settle 6px down from the rail over 300ms with a 32ms stagger when the Week opens; a switch of week or plan brings them 12px in from its side; tonight's red edge draws once after. A dinner just planned fills its clip from 96%. A strike draws left to right over 300ms. A number that changed turns over from below. The whose-plan thumb slides. A ticket opens into its recipe: a blank sheet of paper grows from the ticket to the recipe's place over 450ms while the recipe fades in under it, and Back folds it into the same ticket (not view transitions: WebKit crashed snapshotting the torn paper). Tabs and the screens inside Recipes come in with 6px of rise over 300ms. Overlays enter over 450ms and leave over 200ms: the sheet rises from the bottom and sinks back, Cook slides up and away, the toast slides in (300ms) and out. Reduced motion is opacity and colour only, over 150ms: the sheet, Cook and the toast fade in and out, a tap dims instead of giving, everything else simply changes.
 
 ### Chips / tags
 - **Style:** 11px uppercase semi-condensed tags. Tonight is solid red with white text at 3px; Vegetarian (basil) and out-tonight (red) are 1.5px outlined in their own colour.
@@ -379,7 +384,7 @@ A seg-grey track at 12px radius with 3px padding; the chosen option is a paper p
 Full screen over the counter. A top bar with a round close button, the recipe name in condensed uppercase and "Step N of M" in red ink (tomato-ink, for contrast on the counter); below, one torn paper ticket per step, scroll-snapped vertically: a 96px red step number over a 2px dashed break, the step at 27px, and a muted "Next:" preview pinned to the bottom. The first ticket is Get ready with the scaled ingredients.
 
 ### Sheet
-A bottom sheet on the phone (16px top corners, rises 28px over 220ms), a centred 480px card on the laptop (scales in from 98% over 160ms). Its head is a condensed 34px title with its label under it and a round close button.
+A bottom sheet on the phone (16px top corners, rises from the bottom over 450ms, sinks back over 200ms), a centred 480px card on the laptop (scales in from 98% over 450ms, back over 200ms). Its head is a condensed 34px title with its label under it and a round close button.
 
 ## Do's and Don'ts
 
