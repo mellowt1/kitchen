@@ -24,65 +24,59 @@ colors:
   done-text: "oklch(.50 .12 160)"
 typography:
   display:
-    fontFamily: "Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
     fontSize: "96px"
     fontWeight: 800
     lineHeight: 0.8
-    fontVariation: "'wdth' 75"
   headline:
-    fontFamily: "Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
     fontSize: "46px"
     fontWeight: 800
     lineHeight: 0.92
     letterSpacing: "-0.005em"
-    fontVariation: "'wdth' 75"
   title:
-    fontFamily: "Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
     fontSize: "26px"
     fontWeight: 800
     lineHeight: 1
-    fontVariation: "'wdth' 75"
   ticket:
-    fontFamily: "Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
     fontSize: "19px"
     fontWeight: 700
     lineHeight: 1.12
-    fontVariation: "'wdth' 87.5"
   cook:
-    fontFamily: "Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
     fontSize: "27px"
     fontWeight: 500
     lineHeight: 1.35
   body:
-    fontFamily: "Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
     fontSize: "17px"
     fontWeight: 400
     lineHeight: 1.5
     fontFeature: "'tnum' 1"
   body-small:
-    fontFamily: "Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
     fontSize: "15px"
     fontWeight: 400
     lineHeight: 1.45
   button:
-    fontFamily: "Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
     fontSize: "16px"
     fontWeight: 700
     lineHeight: 1
   label:
-    fontFamily: "Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
     fontSize: "12px"
     fontWeight: 700
     lineHeight: 1.2
     letterSpacing: "0.1em"
-    fontVariation: "'wdth' 87.5"
   tag:
-    fontFamily: "Archivo, system-ui, -apple-system, 'Segoe UI', sans-serif"
+    fontFamily: "Geist, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif"
     fontSize: "11px"
     fontWeight: 800
     lineHeight: 1.3
     letterSpacing: "0.06em"
-    fontVariation: "'wdth' 87.5"
 rounded:
   none: "0px"
   xs: "3px"
@@ -220,13 +214,13 @@ components:
 
 Kitchen is the pass of a restaurant kitchen, wiped down and lit for daytime. A light steel counter holds white paper: the week is seven tickets clipped under a flat steel rail, a recipe is the prep ticket you cook from, shopping is one long receipt, and Cook mode deals each step as its own torn ticket on the counter. Everything readable is paper; everything you press is a rounded control on the counter. One warm ticket red says what is on tonight, what to press, and how many.
 
-The voice is one condensed grotesque doing every job through its width axis: condensed 800 uppercase for heads and numbers, a semi-condensed cut for labels and quantities, full width for anything read in a sentence. Rules inside paper are dashed, like thermal printer tear lines. Density is calm: a two-column grid of tickets on the phone, side by side Week and Shopping from 900px, one step per screen when cooking at arm's length.
+The voice is Geist, sharp and plain (Kit v2): titles in their own case set tight, small uppercase labels on the tickets, tabular numbers, full sentences at arm's length. Rules inside paper are dashed, like thermal printer tear lines. Density is calm: a two-column grid of tickets on the phone, side by side Week and Shopping from 900px, one step per screen when cooking at arm's length.
 
 The world came from a concept-seed roll (seed `0e60e3f7`, candidate 1 of 7, "The Pass"). The first build was darker (near-black ink, a harder red, a dark total ticket); the owner said it was too dark, and the palette moved to the light counter, graphite ink and pale-red total recorded here. A finish review then replaced glyph chevrons and closes with drawn SVG, flattened a chrome-gradient rail into a plain bar, put each letter's recipes on their own torn strip, and made Cook pages paper tickets. Where the original direction prose and the build differ, the build is the record. Confirmed rejections: costume (aged paper, stains, handwriting, heirloom cookbook dress-up), a techy or dark dashboard, playful or cartoon styling, bare settings-screen minimalism.
 
 **Key Characteristics:**
 - Light steel counter, white paper with a torn bottom edge, graphite ink, one warm red.
-- One family, Archivo, with the width axis as the hierarchy: condensed for heads and numbers, full width for reading.
+- One family, Geist, with size, weight and case as the hierarchy: tight titles, small caps labels on tickets, plain reading text.
 - Tabular numbers in a hard right-hand column: servings, quantities, times, counts.
 - Dashed rules inside paper; solid hairlines only on controls.
 - Square-cornered paper, 12px-rounded controls, 3px tags.
@@ -271,26 +265,23 @@ A near-neutral cool-grey kitchen with one warm red, and green used only for mean
 
 ## Typography
 
-**Display Font:** Archivo at 75% width (with system-ui, -apple-system, Segoe UI)
-**Body Font:** Archivo at 100% width (same stack)
-**Label Font:** Archivo at 87.5% width
+**Font:** Geist (Kit v2, 2026-12-07: the face To-do, Morning, Day and Kitchen share), self-hosted at app/fonts/geist.woff2, one variable file, weights 100 to 900, with -apple-system and system-ui behind it. Archivo and its condensed caps went with this pass.
 
-**Character:** One variable grotesque loaded with its width axis (62 to 125) and weights 400 to 800. Condensed 800 uppercase reads like a printed kitchen ticket; the full-width cut keeps steps and sentences easy at arm's length.
+**Character:** Sharp and plain. Titles are words in their own case, set tight (-0.03 to -0.045em); the small labels on a ticket (MON 7, an aisle, the dinner bar, Cook's title) stay uppercase, lightly tracked, so the tickets still read printed. Numbers are tabular everywhere.
 
 ### Hierarchy
-- **Display** (800, 96px, 0.8, condensed): the step number on a Cook ticket. The dough's big figures use the same voice at 52px.
-- **Headline** (800, 46px, 0.92, condensed, uppercase): screen titles (THIS WEEK, RECIPES, SHOPPING). 40px under 360px wide and for a recipe's own title; 42px in the laptop plan; 34px for sheet titles and index letters.
-- **Title** (800, 26px, 1, condensed, uppercase): receipt section heads (TO BUY, CHECK YOU HAVE) with their red count beside them. Ticket day names (MON 19) use the same voice at 18px.
-- **Ticket** (700, 19px, 1.12, semi-condensed): the dinner on a day ticket. Breakfast and lunch drop to 15px 600 muted; pizza night goes condensed 800 uppercase red at 22px.
-- **Cook** (500, 27px, 1.35): the one step on a Cook ticket.
-- **Body** (400, 17px, 1.5): method steps, ingredients, recipe entries; tabular numerals throughout.
-- **Body small** (400, 15px, 1.45, muted): sentences under headings, notes, banners, the receipt's summary.
-- **Button** (700, 16px): button text; 15px on small and mid buttons.
-- **Label** (700, 12px, 0.1em, uppercase, semi-condensed, small grey): aisle names and section labels inside cards, field labels. Under a screen title it is 13px at 0.06em.
-- **Tag** (800, 11px, 0.06em, uppercase, semi-condensed): Tonight, Vegetarian, out-tonight tags.
+- **Display** (650, 80px, -0.05em): the step number on a Cook ticket. The dough's big figures use the same voice at 46px, the total ticket's dinner count at 52px.
+- **Headline** (700, 40px, 1, -0.04em): screen titles (Week 50). 34px for a recipe's own title, 28px for sheet titles, 30px for index letters.
+- **Title** (700, 19px, uppercase, 0.02em): an aisle ticket's head (GOT THESE?) with its count beside it. Ticket day names (MON 7) are 15px 700 uppercase at 0.04em.
+- **Ticket** (600, 16px, 1.2, -0.015em, balanced): the dinner on a day ticket. Tonight's goes 28px 700. Pizza night is 18px 700 red, in its own case.
+- **Cook** (500, 27px, 1.35, -0.02em): the one step on a Cook ticket.
+- **Body** (400, 17px, 1.5): method steps, ingredients, recipe entries.
+- **Body small** (400, 15px, 1.45, muted): notes, banners, the receipt's summary.
+- **Button** (650, 16px): button text; 15px on small and mid buttons. Cook is 18px 700, in its own case.
+- **Label** (650, 12px, 0.06em, uppercase, small grey): aisle names and section labels inside cards, field labels.
+- **Tag** (700, 11px, 0.06em, uppercase): Tonight (white on red), Vegetarian, out-tonight tags.
 
 ### Named Rules
-**The Width Is The Hierarchy Rule.** Change width before changing family: condensed for heads and numbers, semi for labels and quantities, full width for anything read as a sentence. No second typeface.
 
 **The Hard Column Rule.** Numbers are tabular and right-aligned in their own column: servings on tickets, quantities on the receipt and ingredient list (a 5.6em right-aligned column), times in recipe entries.
 
@@ -339,7 +330,7 @@ Rounded, solid and plain; they sit on the counter, not on the paper.
 - **Disabled:** half opacity, default cursor.
 
 ### Day ticket (signature)
-A white torn ticket under the rail. Day name in condensed 800 uppercase (red when it is today, with a 3px red edge just under the rail), a dashed rule, then one line per meal: the dinner in the ticket voice with servings ("× 2") right-aligned. An empty day is a dashed clip holding only a drawn plus. Tonight's planned dinner has a ring button top right that marks it cooked: the ring turns done green, the title is struck through with a done-green line and the ticket goes quiet, as past days do: every word on it in small grey, and the paper sunk a little into the counter (paper at 62%); the words themselves are never faded (tonight keeps its red day name and edge). The eighth slot is the total ticket: pale red wash, 4px radius, a 56px condensed red dinner count and, bottom right, the cart with what is left to buy.
+A white torn ticket under the rail. Day name in 700 uppercase (red when it is today, with a 3px red edge just under the rail and a red Tonight tag; tonight's ticket hangs first on the rail, across both columns, its dinner at 28px: the hero), a dashed rule, then one line per meal: the dinner in the ticket voice with servings ("× 2") right-aligned. An empty day is a dashed clip holding only a drawn plus. Tonight's planned dinner has a ring button top right that marks it cooked: the ring turns done green, the title is struck through with a done-green line and the ticket goes quiet, as past days do: every word on it in small grey, and the paper sunk a little into the counter (paper at 62%); the words themselves are never faded (tonight keeps its red day name and edge). The eighth slot is the total ticket: pale red wash, 4px radius, a 52px red dinner count (across the rail too when tonight is on it) and, bottom right, the cart with what is left to buy.
 
 ### Aisle tickets (Shopping)
 The list is walked one ticket at a time, hung under the same rail. The rail carries one clip per ticket (the one on screen wide and graphite, done ones done green; a clip is a button). First "Got these?" (what keeps: rice, tins, spices): each line has a have tick (filled done green once had) and a need cart (filled red once needed); the line just had offers "Always", and the always-in-the-house things sit under it as dashed chips that put one back. Then one ticket per aisle of what to buy, then a Pantry ticket for what was needed. Lines carry no dish names: the item, and its quantity in the hard column. A tap draws a line through the item; a finished ticket goes quiet and the next open one slides in. Swipe sideways or use the arrows under the ticket. The header says how many are left ("14 TO GO"); a red round + opens the add field.
@@ -356,7 +347,7 @@ The shared kit (approved 2026-12-06, the same tokens as To-do and Morning): one 
 Quiet, and only when something changed. Every tap presses to 97% over 120ms and comes back (on the `scale` property, so it never fights a ticket's own transform; the thumb index is dragged, not pressed). Tickets settle 6px down from the rail over 300ms with a 32ms stagger when the Week opens; a switch of week or plan brings them 12px in from its side; tonight's red edge draws once after. A dinner just planned fills its clip from 96%. A strike draws left to right over 300ms. A number that changed turns over from below. The whose-plan thumb slides. A ticket opens into its recipe: a blank sheet of paper grows from the ticket to the recipe's place over 450ms while the recipe fades in under it, and Back folds it into the same ticket (not view transitions: WebKit crashed snapshotting the torn paper). Tabs and the screens inside Recipes come in with 6px of rise over 300ms. Overlays enter over 450ms and leave over 200ms: the sheet rises from the bottom and sinks back, Cook slides up and away, the toast slides in (300ms) and out. Reduced motion is opacity and colour only, over 150ms: the sheet, Cook and the toast fade in and out, a tap dims instead of giving, everything else simply changes.
 
 ### Chips / tags
-- **Style:** 11px uppercase semi-condensed tags. Tonight is solid red with white text at 3px; Vegetarian (basil) and out-tonight (red) are 1.5px outlined in their own colour.
+- **Style:** 11px uppercase tags. Tonight is solid red with white text at 3px; Vegetarian (basil) and out-tonight (red) are 1.5px outlined in their own colour.
 - **Rule:** tags label state; they are never pressable.
 
 ### Cards / Containers
@@ -373,25 +364,25 @@ Quiet, and only when something changed. Every tap presses to 97% over 120ms and 
 - **Error:** a red-ink 15px 600 line under the form.
 
 ### Segmented control and stepper
-A seg-grey track at 12px radius with 3px padding; the chosen option is a paper pill at 9px radius with 800 graphite text and the selected-segment shadow. Steppers use the same track, 44px tall, with buttons that fill it and a condensed 800 count between them. A segment answers over the track's padding too.
+A seg-grey track at 12px radius with 3px padding; the chosen option is a paper pill at 9px radius with 650 graphite text and the selected-segment shadow. Steppers use the same track, 44px tall, with buttons that fill it and a condensed 800 count between them. A segment answers over the track's padding too.
 
 ### Navigation
 - **Phone:** a fixed bottom bar of four tabs (Week, Recipes, Shopping, Dough), near-white with a hairline top. Each tab is a 24px drawn icon (1.7 stroke, round caps) over a 12px label; inactive small grey 600, active graphite 800 with a 3px red marker on the bar's top edge.
-- **Laptop:** the Kitchen wordmark in condensed 800 uppercase at 34px, and a pill nav on the seg track (Week and shopping, Recipes, Dough) styled like the segmented control.
+- **Laptop:** the Kitchen wordmark in Geist 700 at 28px, and a pill nav on the seg track (Week and shopping, Recipes, Dough) styled like the segmented control.
 - **Sync pill:** a small 8px-radius pill (paper with a hairline; the red wash with the red hairline when something is wrong) on the right just above the tab bar, bottom right on the laptop. It never lies over a heading or the buttons at the top; while it shows, the toast and the COOK button sit above it.
 
 ### Cook ticket
-Full screen over the counter. A top bar with a round close button, the recipe name in condensed uppercase and "Step N of M" in red ink (tomato-ink, for contrast on the counter); below, one torn paper ticket per step, scroll-snapped vertically: a 96px red step number over a 2px dashed break, the step at 27px, and a muted "Next:" preview pinned to the bottom. The first ticket is Get ready with the scaled ingredients.
+Full screen over the counter. A top bar with a round close button, the recipe name in small uppercase and "Step N of M" in red ink (tomato-ink, for contrast on the counter); below, one torn paper ticket per step, scroll-snapped vertically: a 96px red step number over a 2px dashed break, the step at 27px, and a muted "Next:" preview pinned to the bottom. The first ticket is Get ready with the scaled ingredients.
 
 ### Sheet
-A bottom sheet on the phone (16px top corners, rises from the bottom over 450ms, sinks back over 200ms), a centred 480px card on the laptop (scales in from 98% over 450ms, back over 200ms). Its head is a condensed 34px title with its label under it and a round close button.
+A bottom sheet on the phone (16px top corners, rises from the bottom over 450ms, sinks back over 200ms), a centred 480px card on the laptop (scales in from 98% over 450ms, back over 200ms). Its head is a 28px title with its label under it and a round close button.
 
 ## Do's and Don'ts
 
 ### Do:
 - **Do** put everything readable on white torn paper and everything pressable on rounded counter controls (12px).
 - **Do** keep red to tonight, the action and the count; use the pale red wash for any larger area.
-- **Do** set heads and numbers in condensed Archivo 800 uppercase, and reading text at full width.
+- **Do** set titles in Geist 700, tight, in their own case; keep ticket labels small uppercase; numbers tabular.
 - **Do** right-align every quantity, serving and time in a tabular column.
 - **Do** divide inside paper with dashed rules (1.5px rows, 2px sections).
 - **Do** draw icons as SVG on a 24px grid, 1.7 stroke, round caps, `currentColor`.

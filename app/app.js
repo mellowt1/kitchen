@@ -361,7 +361,7 @@
       // Tonight's dinner, once planned, can be marked cooked (and unmarked) from its ticket.
       const canCook = isToday && dayRec(dinnerId);
       return `<div class="slot${fresh ? ' fresh' : ''}"><button type="button" class="day${isToday ? ' today' : ''}${empty ? ' empty' : ''}${past ? ' past' : ''}${cooked ? ' cooked' : ''}" data-day="${d.id}"${isToday ? ' aria-current="date"' : ''} aria-label="${esc(d.name + ' ' + d.dayNum + ': ' + said)}">`
-        + `<span class="day-when"><b>${d.short}</b><span>${d.dayNum}</span></span>`
+        + `<span class="day-when"><b>${d.short}</b><span>${d.dayNum}</span>${isToday ? '<em class="tonight" aria-hidden="true">Tonight</em>' : ''}</span>`
         + `<span class="day-what">${lines.join('')}</span>`
         + '</button>'
         + (canCook ? `<button type="button" class="cook-btn${cooked ? ' on' : ''}" data-cooked="${dinnerId}" aria-pressed="${cooked}" aria-label="Cooked">${ICON.cooked}</button>` : '')

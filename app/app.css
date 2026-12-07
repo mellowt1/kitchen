@@ -1,7 +1,14 @@
 /* Kitchen: the pass of a restaurant kitchen. Steel counter, white paper tickets with a torn edge,
- * one condensed grotesque (Archivo, its width axis does display and text), ticket red for what
- * is on tonight. The week is seven tickets on the rail; a recipe is the ticket you cook from;
+ * Geist for every word and figure (Kit v2, 2026-12-07; Archivo's condensed caps before), ticket
+ * red for what is on tonight, and tonight's ticket hung first, across the rail: the hero.
+ * The week is seven tickets on the rail; a recipe is the ticket you cook from;
  * shopping is one long receipt. Phone first; from 900px the week and the receipt sit side by side. */
+
+/* Geist (OFL, fonts/geist-OFL.txt), latin, one variable file served with the app so it works offline. */
+@font-face {
+  font-family: 'Geist'; font-style: normal; font-weight: 100 900; font-display: swap;
+  src: url(fonts/geist.woff2) format('woff2');
+}
 
 :root {
   --ground: #F1F2F0;      /* the steel counter, wiped down: light and a touch warm */
@@ -29,7 +36,7 @@
   --done: oklch(.66 .14 160);
   --done-text: oklch(.50 .12 160);
   --on-done: #FFFFFF;
-  --sans: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   --narrow: 75%;          /* the condensed cut, for heads and numbers */
   --semi: 87.5%;
   --zz: 10px;             /* the torn edge's tooth */
@@ -66,6 +73,7 @@ body {
   color: var(--ink);
   font-family: var(--sans);
   font-variant-numeric: tabular-nums;
+  letter-spacing: -.011em;  /* Geist at text sizes */
   -webkit-tap-highlight-color: transparent;
 }
 ::selection { background: var(--tomato-bg); color: var(--tomato-ink); }
@@ -704,4 +712,58 @@ a:hover { color: #1F4A27; }
   @keyframes pop { from { transform: scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
   .sheet-wrap.closing .sheet { animation: unpop var(--t-exit) var(--ease) forwards; }
   @keyframes unpop { to { transform: scale(.98); opacity: 0; } }
+}
+
+/* ===================== Kit v2 (2026-12-07): sharp =====================
+ * The same Pass, polished. Geist in place of Archivo's condensed 800 caps: titles are words in
+ * their own case, set tight; the small ticket labels (MON 7, an aisle, the dinner bar) stay caps,
+ * a little tracked. Tonight's ticket is the hero: it hangs first on the rail, across both
+ * columns, with a Tonight tag and its dinner big. Red stays on tonight, the action and the count. */
+.h1 { font-size: 40px; font-weight: 700; line-height: 1; letter-spacing: -.04em; text-transform: none; }
+.rcard h1 { font-size: 34px; font-weight: 700; line-height: 1.05; letter-spacing: -.035em; text-transform: none; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
+.sheet-head h2 { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.03em; text-transform: none; }
+.night-title { font-size: 26px; font-weight: 700; line-height: 1.1; letter-spacing: -.03em; text-transform: none; }
+.f-title { font-size: clamp(26px, 8vw, 34px); font-weight: 700; line-height: 1.05; letter-spacing: -.035em; text-transform: none; }
+.nocode-title { font-weight: 700; letter-spacing: -.04em; text-transform: none; }
+.label, .titles .label { font-weight: 650; letter-spacing: .06em; }
+.day-when { font-weight: 700; letter-spacing: .04em; }
+.day-when b, .day-when span { font-size: 15px; font-weight: 700; }
+.day-title { font-size: 16px; font-weight: 600; line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; }
+.day-title.pizza { font-size: 18px; font-weight: 700; letter-spacing: -.015em; text-transform: none; }
+.day-side { font-size: 13px; font-weight: 600; }
+/* The servings take only their own width on a ticket, so a long word (Flammkuchen) fits whole. */
+.day-side .srv { min-width: 0; }
+.meal-name, .big-label, .night-label, .f-foot, .ing-sub { font-weight: 650; }
+.st-name { font-size: 19px; font-weight: 700; letter-spacing: .02em; }
+.st-n, .sqty, .srv, .stepper span, .flip-at, .cook-at, .e-time, .f-time, .tqty, .drow b, .ings .q, .tk-go { font-weight: 650; }
+.day-bar-what, .cook-title { font-size: 15px; font-weight: 700; letter-spacing: .04em; }
+.tk-total b { font-size: 52px; font-weight: 650; line-height: .85; letter-spacing: -.045em; }
+.big-num { font-size: 46px; font-weight: 650; letter-spacing: -.045em; }
+.cook-n { font-size: 80px; font-weight: 650; letter-spacing: -.05em; }
+.cook-text { letter-spacing: -.02em; }
+.steps .n { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+.idx-letter, .f-letter { font-size: 30px; font-weight: 700; letter-spacing: -.03em; }
+.thumb { font-weight: 700; }
+.thumb-bubble { font-size: 34px; font-weight: 700; letter-spacing: -.03em; }
+.cook-cta { font-size: 18px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.tab { font-weight: 500; letter-spacing: 0; }
+.tab.on { font-weight: 650; }
+.btn, .seg button[aria-checked="true"], .pill-tab.on { font-weight: 650; }
+
+/* Tonight, the hero: first on the rail and across it. Past days keep their order after it. */
+.tickets > .slot:has(> .day.today) { order: -1; grid-column: 1 / -1; }
+.day.today { min-height: 120px; padding: 18px 16px calc(16px + var(--zz) / 2); }
+.day.today .day-title { font-size: 28px; font-weight: 700; line-height: 1.08; letter-spacing: -.035em; }
+.day.today .day-title.pizza { font-size: 26px; }
+.day.today .meal:not(.meal-dinner) .day-title { font-size: 17px; font-weight: 600; letter-spacing: -.015em; }
+.day.today .day-side { font-size: 16px; }
+.day.today .cook-btn, .slot:has(> .day.today) .cook-btn { top: 11px; right: 8px; }
+.tonight { margin-left: 6px; padding: 3px 7px; border-radius: 4px; background: var(--tomato); color: #fff; font-size: 11px; font-style: normal; font-weight: 700; letter-spacing: .06em; line-height: 1; align-self: center; }
+.day.cooked .tonight { background: var(--muted2); }
+/* With tonight across the rail, the total ticket takes the last row's width too. */
+.tickets:has(.day.today) > .tk-total { grid-column: 1 / -1; min-height: 88px; align-items: center; }
+.tickets:has(.day.today) > .tk-total b { font-size: 44px; }
+@media (min-width: 900px) {
+  .h1, .plan .h1 { font-size: 40px; }
+  .brand { font-size: 28px; font-weight: 700; letter-spacing: -.03em; text-transform: none; }
 }

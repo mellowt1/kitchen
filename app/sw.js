@@ -13,6 +13,7 @@ const FILES = [
   './app.css',
   './app.js',
   './logic.js',
+  './fonts/geist.woff2',
   './manifest.webmanifest',
   './icons/icon-180.png',
   './icons/icon-192.png',
