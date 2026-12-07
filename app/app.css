@@ -135,7 +135,7 @@ a:hover { color: #1F4A27; }
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0 4px; border: 0; background: none;
   font-size: 12px; font-weight: 600; color: var(--muted2);
 }
-.tab svg, .ico { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; flex-shrink: 0; }
+.tab svg, .ico { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; flex-shrink: 0; }
 .tab.on { color: var(--ink); font-weight: 800; }
 .tab.on::before { content: ''; position: absolute; top: -6px; left: 30%; right: 30%; height: 3px; border-radius: 0 0 3px 3px; background: var(--tomato); }
 

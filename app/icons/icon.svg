@@ -1,14 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <rect width="512" height="512" fill="#F4EFE6"/>
-  <g transform="translate(71.68 71.68) scale(15.36)">
-    <circle cx="12" cy="12" r="11" fill="#E3C290"/>
-    <circle cx="12" cy="12" r="11" fill="none" stroke="#2B2420" stroke-opacity=".18" stroke-width=".5"/>
-    <circle cx="12" cy="12" r="9" fill="#C2402A"/>
-    <circle cx="8.6" cy="9.4" r="2" fill="#FBF8F2"/>
-    <circle cx="15.2" cy="8.6" r="1.6" fill="#FBF8F2"/>
-    <circle cx="13.2" cy="15.4" r="2.2" fill="#FBF8F2"/>
-    <circle cx="7.9" cy="14.6" r="1.3" fill="#FBF8F2"/>
-    <path d="M15.6 12.4c1.7-1.3 3.4-.9 3.9-.5-.4 1.6-2.2 2.6-3.9.5z" fill="#3E6B3A"/>
-    <path d="M10.4 11.8c-.4-1.6.6-2.9 1.1-3.2 1 1.3.6 3-1.1 3.2z" fill="#3E6B3A"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><defs><linearGradient id="light" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F5F6F4"/><stop offset="1" stop-color="#E4E6E3"/></linearGradient><filter id="s" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="18" stdDeviation="22" flood-color="#2A2E33" flood-opacity="0.16"/></filter></defs><rect width="1024" height="1024" fill="url(#g)"/>
+   <path d="M276 236 H748 V780  l-19.666666666666668 17 l-19.666666666666668 -17 l-19.666666666666668 17 l-19.666666666666668 -17 l-19.666666666666668 17 l-19.666666666666668 -17 l-19.666666666666668 17 l-19.666666666666668 -17 l-19.666666666666668 17 l-19.666666666666668 -17 l-19.666666666666668 17 l-19.666666666666668 -17 l-19.666666666666668 17 l-19.666666666666668 -17 l-19.666666666666668 17 l-19.666666666666668 -17 l-19.666666666666668 17 l-19.666666666666668 -17 l-19.666666666666668 17 l-19.666666666666668 -17 l-19.666666666666668 17 l-19.666666666666668 -17 l-19.666666666666668 17 l-19.666666666666668 -17 Z" fill="#FFFFFF" filter="url(#s)"/>
+   <rect x="276" y="236" width="472" height="22" fill="#D23A2F"/>
+   <rect x="182" y="196" width="660" height="48" rx="14" fill="#A9AFB5"/><rect x="182" y="232" width="660" height="12" rx="6" fill="#7D848B"/>
+   <rect x="326" y="318" width="190" height="56" rx="12" fill="#D23A2F"/>
+   <rect x="326" y="440" width="372" height="62" rx="20" fill="#2A2E33"/>
+   <rect x="326" y="540" width="252" height="62" rx="20" fill="#2A2E33"/>
+   <path d="M326 664 H698" stroke="#CDD1D4" stroke-width="10" stroke-dasharray="22 16" stroke-linecap="round"/><rect width="1024" height="1024" fill="url(#light)"/></svg>

@@ -311,7 +311,7 @@
     plus: '<svg width="22" height="22" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
     cart: '<svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-cart"/></svg>',
     check: '<svg width="20" height="20" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
-    cooked: '<svg width="22" height="22" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.8 2.8 5.4-5.5"/></svg>',
+    cooked: '<svg width="22" height="22" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="8.25"/><path d="M8.4 12.3l2.5 2.5 4.8-5"/></svg>',
   };
   function renderWeek() {
     const week = weekAt(weekOffset);
