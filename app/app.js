@@ -70,6 +70,53 @@
   const askedWho = params.get('p');
   if (L.PEOPLE.includes(askedWho)) { ui.who = askedWho; saveUi(); }
   if (!L.PEOPLE.includes(ui.who)) ui.who = 'paul';
+
+  /* Views: which screens and sheets get opened, counted on this phone per day and sent to paul-hub
+   * in one small beacon when the app is hidden (POST /api/views/:code, text/plain, no preflight).
+   * Names only, never content. Nothing is sent without a code, so other people's phones send nothing.
+   * Counts wait in localStorage until a beacon is queued; at most 60 names a day, 8 days kept.
+   *
+   *   Views.view('sheet:edit')   count one opening
+   *   Views.flush()              send what is waiting now (called on hide)
+   *
+   * ADAPT per app: APP, the storage KEY's prefix, hub() (the hub base URL the app already uses),
+   * code() (the code the app already has, or '' when it has none), who() ('' except Kitchen).
+   * Kitchen: counted in setTab (week, recipes, shop, dough), recipeScreen (panel:recipe,
+   * panel:recipe-form), openSheet (sheet:day, sheet:plan, sheet:refused) and openCook (cook). */
+  const Views = (() => {
+    const APP = 'kitchen';                     // todo | morning | lift | kitchen | feeling | door
+    const KEY = APP + '.views';                // apps on one origin share localStorage: keep the app in the key
+    const hub = () => API;
+    // The kitchen's own code as remembered above (the app's `code` is shadowed in here).
+    const code = () => { const c = store.get('kitchen.code'); return CODE_RE.test(c || '') ? c : ''; };
+    // Whose phone: the person the link names with ?p= (not the Week switch, which shows either
+    // plan); '' when the link names no one.
+    const who = () => (L.PEOPLE.includes(askedWho) ? askedWho : '');
+    const MAX_NAMES = 60, KEEP_DAYS = 8;
+    const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
+    const save = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch {} };
+    function view(name) {
+      if (!/^[a-z0-9][a-z0-9:._-]{0,39}$/.test(name)) return;
+      const all = load(), d = today(), day = all[d] || (all[d] = {});
+      if (!(name in day) && Object.keys(day).length >= MAX_NAMES) return;
+      day[name] = Math.min((day[name] || 0) + 1, 2000);
+      const keep = Object.keys(all).sort().slice(-KEEP_DAYS);
+      save(Object.fromEntries(keep.map((k) => [k, all[k]])));
+    }
+    function flush() {
+      const c = code(), days = load();
+      if (!c || !Object.keys(days).length || !navigator.sendBeacon) return;
+      const body = JSON.stringify(who() ? { app: APP, who: who(), days } : { app: APP, days });
+      try { if (navigator.sendBeacon(`${hub()}/api/views/${encodeURIComponent(c)}`, new Blob([body], { type: 'text/plain' }))) save({}); } catch {}
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flush(); else view('open');
+    });
+    view('open');
+    return { view, flush };
+  })();
+
   const saved = store.get(KEY);
   const st = saved && typeof saved === 'object'
     ? { server: saved.server || {}, rev: saved.rev || 0, seen: saved.seen === true, queue: Array.isArray(saved.queue) ? saved.queue : [], away: Array.isArray(saved.away) ? saved.away : [],
@@ -205,6 +252,7 @@
 
   function setTab(t) {
     if (ui.tab === t) return;
+    Views.view(t);
     if (t !== 'recipes' && dayRecipeOpen()) { fromDay = null; openRecipe = null; recipeScreen('home'); }
     ui.tab = t;
     saveUi();
@@ -369,6 +417,7 @@
     clearTimeout(sheetOut);
     $('sheet').classList.remove('closing');
     sheet = state;
+    Views.view('sheet:' + state.kind);
     sheetOpener = document.activeElement;
     $('sheetBody').innerHTML = html;
     $('sheet').hidden = false;
@@ -797,7 +846,12 @@
 
   // Leaving the list keeps its place, so Back comes to the same spot in the book.
   let listY = 0;
+  let shownAt = ''; // for Views: 'view:<recipe id>', 'form' or 'home', as last shown
   function recipeScreen(which) {
+    // Views: a recipe opened (from the list or a ticket) or the form; not the way back from the form.
+    const at = which === 'view' ? 'view:' + openRecipe : which;
+    if (at !== shownAt && which !== 'home' && !(which === 'view' && shownAt === 'form')) Views.view(which === 'view' ? 'panel:recipe' : 'panel:recipe-form');
+    shownAt = at;
     if (!$('recipesHome').hidden && which !== 'home') listY = window.scrollY;
     $('recipesHome').hidden = which !== 'home';
     $('recipeView').hidden = which !== 'view';
@@ -1195,6 +1249,7 @@
         + (i === steps.length - 1 ? '<button type="button" class="btn btn-ink cook-done" data-cookx>Done</button>' : next(i + 1)) + '</section>').join('')
       + '</div>';
     cookOpener = document.activeElement;
+    Views.view('cook');
     cookServings = plural(n, 'serving', 'servings');
     $('cookAt').textContent = cookServings;
     $('cook').hidden = false;
