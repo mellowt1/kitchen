@@ -1,0 +1,10 @@
+{
+  "source": "../kit-icons/icons.svg",
+  "blocks": [
+    { "file": "app/index.html", "format": "sprite", "ids": {
+      "i-week": "calendar", "i-book": "book", "i-cart": "cart", "i-chev-l": "chev-left", "i-chev-r": "chev-right",
+      "i-close": "close", "i-pizza": "pizza", "i-plus": "plus", "i-minus": "minus", "i-search": "search", "i-list": "list" } },
+    { "file": "app/app.js", "format": "js", "names": ["plus", "minus", "check", "cooked", "pantry", "redo", "edit", "calendar", "user", "clock", "play", "leaf"] }
+  ],
+  "scan": ["app/index.html", "app/app.js", "app/logic.js"]
+}

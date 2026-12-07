@@ -307,11 +307,30 @@
   // Cooked is a tick on the week, 'c:<day>:<who>:<meal>', so it needs nothing new on the Worker.
   const cookedId = (mealId) => mealId.slice(0, mealId.indexOf(':')) + '|c:' + mealId.slice(mealId.indexOf(':') + 1);
   const isCooked = (mealId) => !!(db[keyOf('tick', cookedId(mealId))] || {}).on;
+  // The kit's glyphs (PAUL AGENTS/kit-icons/icons.svg) that the app draws from here; index.html's
+  // sprite holds the rest. Generated: npm run icons-check -- --fix. Don't edit between the lines.
+  const KIT = {
+    // kit:begin
+      'plus': '<path d="M12 5v14M5 12h14"/>',
+      'minus': '<path d="M5 12h14"/>',
+      'check': '<path d="M5 11.5l4.5 4.5L19 6.5"/>',
+      'cooked': '<circle cx="12" cy="12" r="8.25"/><path d="M8.4 12.3l2.5 2.5 4.8-5"/>',
+      'pantry': '<path d="M3.45 10.55L12 2.95l8.55 7.6M5.825 8.65v8.55a1.425 1.425 0 0 0 1.425 1.425h9.5a1.425 1.425 0 0 0 1.425-1.425V8.65"/><rect x="9.863" y="10.55" width="4.275" height="4.275" rx=".95"/>',
+      'redo': '<path d="M5 12.5a7.5 7.5 0 1 0 2.6-5.7M5 4.5v4h4"/>',
+      'edit': '<path d="M15 5l4 4L9.5 18.5H5.5v-4zM13 7l4 4"/>',
+      'calendar': '<rect x="3.75" y="5.5" width="16.5" height="15" rx="3.5"/><path d="M3.75 10.5h16.5M8 3.5v4M16 3.5v4"/>',
+      'user': '<circle cx="12" cy="8" r="3.75"/><path d="M5 20a7 7 0 0 1 14 0"/>',
+      'clock': '<circle cx="12" cy="12" r="8.25"/><path d="M12 7.5V12l3 2"/>',
+      'play': '<path d="M8.5 5.5v13l10.5-6.5z" fill="currentColor"/>',
+      'leaf': '<path d="M5.5 18.5c0-8 5-13 14-14-1 9-6 14-14 14zM5.5 18.5l6.5-6.5"/>',
+    // kit:end
+  };
+  const kitSvg = (name, size, cls = 'ico') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${KIT[name]}</svg>`;
   const ICON = {
-    plus: '<svg width="22" height="22" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
+    plus: kitSvg('plus', 22),
     cart: '<svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-cart"/></svg>',
-    check: '<svg width="20" height="20" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
-    cooked: '<svg width="22" height="22" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="8.25"/><path d="M8.4 12.3l2.5 2.5 4.8-5"/></svg>',
+    check: kitSvg('check', 20),
+    cooked: kitSvg('cooked', 22),
   };
   function renderWeek() {
     const week = weekAt(weekOffset);
@@ -398,7 +417,7 @@
     if (was && (was[0] !== n || was[1] !== list.toBuy)) flip++;
     const said = plural(n, 'dinner', 'dinners') + ' for ' + L.PERSON_NAME[ui.who] + '. ' + (list.total ? (list.toBuy ? list.toBuy + ' to buy' : 'All bought') : 'Shopping');
     return `<button type="button" class="tk-total" data-goshop aria-label="${esc(said)}"><b class="num"><span class="${tick(0)}">${n}</span></b>`
-      + `<span class="tk-go">${ICON.cart}<span class="num"><span class="${tick(1)}">${list.total && !list.toBuy ? '✓' : list.toBuy || ''}</span></span></span></button>`;
+      + `<span class="tk-go">${ICON.cart}<span class="num"><span class="${tick(1)}">${list.total && !list.toBuy ? kitSvg('check', 20) : list.toBuy || ''}</span></span></span></button>`;
   }
 
   /* ---------- Sheet ---------- */
@@ -477,7 +496,7 @@
     const other = otherOf(who);
     const html = sheetHead(`${L.PERSON_NAME[who]}, ${L.dayName(date)}`, L.dayMonth(date))
       + (showMeals ? `<div class="seg meals" role="radiogroup" aria-label="Meal">${L.MEALS.map((m) => `<button type="button" role="radio" data-meal="${m}" aria-checked="${m === meal}">${L.MEAL_NAME[m]}${m !== meal && dayRec(L.mealId(day, who, m)) ? '<span class="dot" aria-label=", planned"></span>' : ''}</button>`).join('')}</div>` : '')
-      + `<div class="set-row"><span id="srvLabel">${L.isPizzaNight(rec) ? 'Pizzas' : 'Servings'}</span><div class="stepper"><button type="button" data-srv="-1" aria-label="Fewer">−</button><span id="srvVal">${servings}</span><button type="button" data-srv="1" aria-label="More">+</button></div></div>`
+      + `<div class="set-row"><span id="srvLabel">${L.isPizzaNight(rec) ? 'Pizzas' : 'Servings'}</span><div class="stepper"><button type="button" data-srv="-1" aria-label="Fewer">${kitSvg('minus', 18)}</button><span id="srvVal">${servings}</span><button type="button" data-srv="1" aria-label="More">${kitSvg('plus', 18)}</button></div></div>`
       + '<span class="label">Write it</span>'
       + `<form class="write" id="writeForm" autocomplete="off"><label class="sr" for="writeInput">${L.MEAL_NAME[meal]}</label><input id="writeInput" maxlength="200" enterkeyhint="done" placeholder="${PLACEHOLDER[meal]}" value="${rec && rec.kind === 'text' && !L.isPizzaText(rec.text) ? esc(rec.text) : ''}"><button type="submit" class="btn btn-red">Save</button></form>`
       // Pizza night is a dinner they plan most weeks: one tap, above the recipes.
@@ -709,10 +728,10 @@
       ? `<div class="staples" aria-label="Always in the house">${list.staples.map((x) => `<button type="button" class="staple" data-unstaple="${esc(x.key)}" data-name="${esc(x.name)}" aria-label="Put ${esc(x.name)} back on the list">${esc(x.name)}</button>`).join('')}</div>`
       : '';
     $('shopList').innerHTML = (all
-      ? `<div class="alldone">${ICON.check}<button type="button" class="round" data-untick aria-label="Untick all"><svg width="20" height="20" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4.5h4.5"/></svg></button></div>`
+      ? `<div class="alldone">${ICON.check}<button type="button" class="round" data-untick aria-label="Untick all">${kitSvg('redo', 20)}</button></div>`
       : '')
       + `<div class="sticket${tk.done ? ' done' : ''}${slide}" id="sticket">`
-      + `<div class="st-head"><span class="st-name">${tk.home ? '<svg width="18" height="18" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 11l8-6 8 6v8.5a.5.5 0 0 1-.5.5h-15a.5.5 0 0 1-.5-.5z"/></svg>' : ''}${esc(tk.name)}</span><span class="st-n">${handled}/${tk.lines.length}</span></div>`
+      + `<div class="st-head"><span class="st-name">${tk.home ? kitSvg('pantry', 18) : ''}${esc(tk.name)}</span><span class="st-n">${handled}/${tk.lines.length}</span></div>`
       + `<div class="slines">${tk.lines.map((l) => shopLineHtml(l, tk.home)).join('')}</div>${staples}</div>`
       + (tickets.length > 1
         ? `<div class="tnav"><button type="button" class="round" data-tgo="-1" aria-label="Previous aisle"${at === 0 ? ' disabled' : ''}><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button>`
@@ -867,7 +886,7 @@
   // follows along as you scroll. Searching shows every match on one page.
   const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
   const COUNT_WORDS = ['no recipes', 'one recipe', 'two recipes', 'three recipes', 'four recipes', 'five recipes', 'six recipes', 'seven recipes', 'eight recipes', 'nine recipes', 'ten recipes'];
-  const LEAF = '<svg class="leaf" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19C5 11 10 6 19 5c-1 9-6 14-14 14z"/><path d="M5 19l8-8"/></svg><span class="sr">, vegetarian</span>';
+  const LEAF = kitSvg('leaf', 15, 'leaf') + '<span class="sr">, vegetarian</span>';
   let bookAt = null; // the letter whose section is at the top of the screen
   let holdSpy = 0; // while a jump scrolls, the index keeps the letter jumped to
   // What was last written, since the browser reads markup back in its own spelling.
@@ -1156,7 +1175,7 @@
     paintTimers();
     runTimers();
   }
-  const PLAY = '<svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg>';
+  const PLAY = kitSvg('play', 12);
   function stepHtml(r, s, i, factor, at) {
     return `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}"><span class="n">${i + 1}</span><span>${partsHtml(r, s, i, factor)}</span></li>`;
   }
@@ -1183,8 +1202,8 @@
         return `<li><button type="button" data-ing="${k}" aria-pressed="${on}"><span class="q">${esc(L.amountText(L.scale(g.qty, factor), g.unit))}</span><span><span class="ttl${on ? ' struck' + (justOut === k ? ' draw' : '') : ''}">${esc(g.item)}</span></span></button></li>`;
       }).join('') + '</ul>').join('');
   }
-  const PERSON = '<svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6"/></svg>';
-  const CLOCK = '<svg width="16" height="16" viewBox="0 0 24 24" class="ico" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
+  const PERSON = kitSvg('user', 16);
+  const CLOCK = kitSvg('clock', 16);
   let srvWas = 0;
 
   function renderRecipeView(r) {
@@ -1198,8 +1217,8 @@
     if (srvTick) flip++;
     srvWas = n;
     // From the week the meal is already planned: Change takes Plan it's place.
-    const icons = (fd ? '' : '<button type="button" class="round" data-planit aria-label="Plan it"><svg width="20" height="20" viewBox="0 0 24 24" class="ico" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4M12 12.5v5M9.5 15h5"/></svg></button>')
-      + '<button type="button" class="round" data-edit aria-label="Edit"><svg width="19" height="19" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg></button>';
+    const icons = (fd ? '' : '<button type="button" class="round" data-planit aria-label="Plan it">' + kitSvg('calendar', 20) + '</button>')
+      + '<button type="button" class="round" data-edit aria-label="Edit">' + kitSvg('edit', 20) + '</button>';
     $('recipeView').innerHTML = '<div class="detail">'
       + (fd
         ? `<div class="day-bar"><button type="button" class="round" data-back aria-label="Back to the week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button><span class="day-bar-what">${esc(L.dayName(L.dateOfDayId(fd.day)))}'s ${fd.meal}</span><button type="button" class="btn btn-line btn-mid" data-change>Change</button>${icons}</div>`
@@ -1208,12 +1227,12 @@
       + (r.veg ? VEG : '')
       // The name in big letters; what is in its brackets ("Peruvian Beef Stir-Fry") under it.
       + `<h1>${esc(L.shortTitle(r.title))}</h1>${/\((.+?)\)/.test(r.title) ? `<p class="h1-sub">${esc(r.title.match(/\((.+?)\)/)[1])}</p>` : ''}`
-      + `<div class="rmeta-row"><div class="stepper"><button type="button" data-rsrv="-1" aria-label="Fewer servings">−</button><span class="srv" aria-label="${plural(n, 'serving', 'servings')}">${PERSON}<span class="num"><span class="${srvTick}">${n}</span></span></span><button type="button" data-rsrv="1" aria-label="More servings">+</button></div>${r.time ? `<span class="rtime">${CLOCK}${esc(r.time)}</span>` : ''}</div>`
+      + `<div class="rmeta-row"><div class="stepper"><button type="button" data-rsrv="-1" aria-label="Fewer servings">${kitSvg('minus', 18)}</button><span class="srv" aria-label="${plural(n, 'serving', 'servings')}">${PERSON}<span class="num"><span class="${srvTick}">${n}</span></span></span><button type="button" data-rsrv="1" aria-label="More servings">${kitSvg('plus', 18)}</button></div>${r.time ? `<span class="rtime">${CLOCK}${esc(r.time)}</span>` : ''}</div>`
       + (ings ? `<span class="label">Ingredients</span>${ings}` : '')
       + (steps ? `<span class="label">Method</span><ol class="steps steps-tap">${steps}</ol>` : '')
       + (r.notes ? `<span class="label">Notes</span><p class="notes">${esc(r.notes)}</p>` : '')
       + '</div>'
-      + (r.steps.length ? `<button type="button" class="btn btn-red cook-cta" data-cook>${PLAY.replace(/12/g, '16')}Cook</button>` : '')
+      + (r.steps.length ? `<button type="button" class="btn btn-red cook-cta" data-cook>${kitSvg('play', 16)}Cook</button>` : '')
       + (confirmDelete
         ? `<div class="confirm" role="alert"><span>Delete ${esc(r.title)} for good? Days it is planned on keep its name.</span><div class="actions"><button type="button" class="btn btn-red grow" data-delyes>Delete</button><button type="button" class="btn btn-line" data-delno>Keep it</button></div></div>`
         : '<button type="button" class="link-red" data-del>Delete this recipe</button>')
@@ -1498,7 +1517,7 @@
       const tweaked = Math.abs(r.pct - r.base) > 1e-9;
       let html = `<li class="drow"><span>${esc(r.label)}</span><b>${L.grams(r.grams)} g</b><button type="button" class="pct${tweaked ? ' tweaked' : ''}" data-tweak="${r.key}" aria-expanded="${tweakOpen === r.key}" aria-label="${esc(r.label)}: ${L.pctText(r.pct)}. Change">${L.pctText(r.pct)}</button></li>`;
       if (tweakOpen === r.key) {
-        html += `<li class="tweak"><span>Baker's percentage</span><div class="stepper"><button type="button" data-tw="-1" aria-label="Less">−</button><span>${L.pctText(r.pct)}</span><button type="button" data-tw="1" aria-label="More">+</button></div>`
+        html += `<li class="tweak"><span>Baker's percentage</span><div class="stepper"><button type="button" data-tw="-1" aria-label="Less">${kitSvg('minus', 18)}</button><span>${L.pctText(r.pct)}</span><button type="button" data-tw="1" aria-label="More">${kitSvg('plus', 18)}</button></div>`
           + (tweaked ? `<button type="button" class="quiet" data-twreset>Back to ${L.pctText(r.base)}</button>` : '<span></span>') + '</li>';
       }
       return html;

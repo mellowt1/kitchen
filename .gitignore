@@ -7,3 +7,4 @@ verify-shots/
 .DS_Store
 Thumbs.db
 .impeccable/
+test/icons-baseline/_diff/

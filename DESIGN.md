@@ -20,7 +20,7 @@ colors:
   tomato-ink: "#9A3A2E"
   tomato-line: "#F0C2BB"
   basil: "#2F6B3A"
-  done: "oklch(.66 .14 160)"
+  done: "oklch(.64 .14 160)"
   done-text: "oklch(.50 .12 160)"
 typography:
   display:
@@ -237,7 +237,7 @@ A near-neutral cool-grey kitchen with one warm red, and green used only for mean
 - **Red Hairline** (tomato-line): the underline of red text links and the border of the out-of-sync pill.
 
 ### Secondary
-- **Done Green** (done, done-text): the green the owner's apps share for done (the shared kit, 2026-12-06). The fill (`oklch(.66 .14 160)`, white on it) for a had tick on Got these? and a finished aisle's clip on the rail; the deeper step (`oklch(.50 .12 160)`, 5.6:1 on paper) for thin lines and text: the line drawn through anything struck (a cooked dinner, a line ticked off, an ingredient that is out), the cooked ring once on, the all-got tick, a timer that is up (as a fill under white). The words it strikes stay small grey.
+- **Done Green** (done, done-text): the green the owner's apps share for done (the shared kit, 2026-12-06). The fill (`oklch(.64 .14 160)`, a white tick on it at 3.2:1; the kit's .66 gave 2.9:1) for a had tick on Got these? and a finished aisle's clip on the rail; the deeper step (`oklch(.50 .12 160)`, 5.6:1 on paper) for thin lines and text: the line drawn through anything struck (a cooked dinner, a line ticked off, an ingredient that is out), the cooked ring once on, the all-got tick, a timer that is up (as a fill under white). The words it strikes stay small grey.
 - **Basil** (basil): vegetarian. The Vegetarian tag and leaf (and the rare plain link). Never decoration, never done.
 
 ### Neutral

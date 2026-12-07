@@ -33,7 +33,7 @@
   --basil-bg: #E2EEE3;
   /* Done, the green every app shares (the kit): a fill with white on it, and a deeper step for
    * text and thin lines (5.6:1 on paper). Red stays Kitchen's own: tonight, the action, the count. */
-  --done: oklch(.66 .14 160);
+  --done: oklch(.64 .14 160);  /* .64, not .66: a white tick on it reaches 3.2:1 */
   --done-text: oklch(.50 .12 160);
   --on-done: #FFFFFF;
   --sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
@@ -135,7 +135,8 @@ a:hover { color: #1F4A27; }
   position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0 4px; border: 0; background: none;
   font-size: 12px; font-weight: 600; color: var(--muted2);
 }
-.tab svg, .ico { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; flex-shrink: 0; }
+/* The kit draws every glyph at 1.75 with round caps and joins; only a hero or a white-on-red action mark goes to 2. */
+.tab svg, .ico { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
 .tab.on { color: var(--ink); font-weight: 800; }
 .tab.on::before { content: ''; position: absolute; top: -6px; left: 30%; right: 30%; height: 3px; border-radius: 0 0 3px 3px; background: var(--tomato); }
 
@@ -180,7 +181,6 @@ a:hover { color: #1F4A27; }
   display: flex; align-items: center; justify-content: center; color: var(--faint);
   transition: color var(--t-move) var(--ease), scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease);
 }
-.cook-btn .ico { stroke-width: 1.8; }
 /* Tap areas. Where a control is drawn smaller than 44px, an unseen ::after makes up the rest,
  * so the look stays and a messy thumb still lands. */
 .cook-btn::after { content: ''; position: absolute; inset: -2px; }
@@ -218,7 +218,6 @@ a:hover { color: #1F4A27; }
 .day.empty { background: transparent; border: 2px dashed #BCC1C6; -webkit-mask: none; mask: none; }
 .day.empty .day-when { border-bottom-color: transparent; }
 .day-title.empty { display: flex; color: #9AA1A8; }
-.day-title.empty .ico { stroke-width: 1.8; }
 /* The eighth slot: how many dinners, and what is left to buy; it opens Shopping. */
 .tk-total {
   display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; min-height: 128px; padding: 14px 14px;
@@ -227,6 +226,8 @@ a:hover { color: #1F4A27; }
 .tk-total b { font-size: 56px; font-weight: 800; font-stretch: 65%; line-height: .8; color: var(--tomato); }
 .tk-go { display: inline-flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 800; font-stretch: var(--narrow); }
 .tk-go .ico { stroke-width: 2; }
+/* All bought: the kit tick takes the number's place, centred on the cart. */
+.tk-go .num .ico { display: block; }
 /* A number that changed turns over: the new one comes up from below. */
 .num { display: inline-block; overflow: hidden; vertical-align: bottom; padding-top: .08em; }
 .tick { display: inline-block; animation: turn var(--t-move) var(--ease) backwards; }
@@ -245,7 +246,7 @@ a:hover { color: #1F4A27; }
 }
 .add input { flex-grow: 1; min-width: 0; min-height: 44px; border: 0; background: none; font-size: 16px; padding: 8px 0; outline: none; }
 .add input::placeholder { color: var(--muted2); }
-.add-btn { width: 44px; height: 44px; border: 0; border-radius: 9px; background: var(--tomato); color: #fff; font-size: 24px; line-height: 1; padding: 0; flex-shrink: 0; }
+.add-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 9px; background: var(--tomato); color: #fff; font-size: 24px; line-height: 1; padding: 0; flex-shrink: 0; }
 .add:not([hidden]) { animation: show var(--t-move) var(--ease) backwards; }
 @keyframes show { from { opacity: 0; transform: translateY(-4px); } }
 /* The rail, with a clip for each ticket: the one on screen wide, the done ones red. */
@@ -270,7 +271,6 @@ a:hover { color: #1F4A27; }
 @keyframes in-l { from { opacity: 0; transform: translateX(-16px); } }
 .st-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 2px dashed var(--dash); }
 .st-name { display: flex; align-items: center; gap: 8px; font-size: 24px; font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; letter-spacing: .02em; line-height: 1; }
-.st-name .ico { stroke-width: 2.2; }
 .st-n { font-size: 16px; font-weight: 800; font-stretch: var(--narrow); color: var(--muted2); }
 .slines { display: flex; flex-direction: column; }
 /* A finished ticket goes quiet: its names and amounts in small grey, not faded. */
@@ -286,7 +286,6 @@ a:hover { color: #1F4A27; }
   display: flex; align-items: center; justify-content: center;
   transition: background-color var(--t-move) var(--ease), color var(--t-move) var(--ease), scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease);
 }
-.hv .ico { stroke-width: 2.4; }
 .nd { color: var(--tomato); }
 .hv.on { background: var(--done); color: var(--on-done); }
 .nd.on { background: var(--tomato); color: #fff; }
@@ -297,8 +296,12 @@ a:hover { color: #1F4A27; }
 .staple::after { content: ''; position: absolute; inset: -5.5px 0; }
 .staple { position: relative; min-width: 44px; min-height: 36px; padding: 0 12px; border: 1.5px dashed var(--dash); border-radius: 999px; background: none; color: var(--muted2); font-size: 14px; }
 .tnav { display: flex; justify-content: space-between; }
+/* The aisle arrows come last on the page: before it is scrolled, the tab bar can cover their lower
+ * part. Each also answers 18px higher, in the empty gap above, so what shows is still 44px tall. */
+.tnav .round { position: relative; }
+.tnav .round::after { content: ''; position: absolute; inset: -18px 0 0; }
 .alldone { display: flex; align-items: center; justify-content: space-between; color: var(--done-text); animation: show var(--t-move) var(--ease) backwards; }
-.alldone > .ico { width: 40px; height: 40px; stroke-width: 2.4; }
+.alldone > .ico { width: 40px; height: 40px; stroke-width: 2; }
 .empty-note { margin: 0; padding: 18px 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
 
 /* ---------- Buttons ---------- */
@@ -316,7 +319,7 @@ a:hover { color: #1F4A27; }
 /* ---------- Recipes ---------- */
 #recipesHome { display: flex; flex-direction: column; gap: 16px; }
 .round-ink { background: var(--tomato); color: #fff; border-color: var(--tomato); }
-.round-ink .ico, .search .ico { stroke-width: 2; }
+.round-ink .ico, .add-btn .ico { stroke-width: 2; }
 /* The day sheet's recipe picker keeps .find; this is the Recipes tab's own search. */
 .find { flex-grow: 1; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper); font-size: 16px; }
 .search {
@@ -340,7 +343,7 @@ a:hover { color: #1F4A27; }
 }
 .entry + .entry::before { content: ''; position: absolute; top: 0; left: 14px; right: 14px; border-top: 1.5px dashed var(--row); }
 .e-title { min-width: 0; font-size: 17px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
-.leaf { display: inline-block; margin-left: 7px; vertical-align: -1px; fill: none; stroke: var(--basil); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.leaf { display: inline-block; margin-left: 7px; vertical-align: -1px; fill: none; stroke: var(--basil); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .e-time { flex-shrink: 0; font-size: 14px; font-weight: 700; font-stretch: var(--semi); color: var(--muted2); white-space: nowrap; }
 .entry:focus-visible { outline-offset: -3px; border-radius: 4px; }
 
@@ -366,7 +369,6 @@ a:hover { color: #1F4A27; }
 .seg.book-mode { grid-template-columns: repeat(2, 44px); margin: 0 0 0 auto; align-self: flex-end; }
 .book-mode button { min-height: 38px; display: flex; align-items: center; justify-content: center; color: var(--muted2); }
 .book-mode button[aria-checked="true"] { color: var(--ink); }
-.book-mode .ico { stroke-width: 1.9; }
 #recipesHome > .head { align-items: flex-end; }
 /* Flip through: one torn ticket per recipe, hung from the rail, swiped sideways. The one in the
  * middle is in full; its neighbours wait a step back. */
@@ -410,7 +412,7 @@ a:hover { color: #1F4A27; }
 .rmeta-row { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 2px dashed var(--dash); font-size: 15px; font-weight: 600; color: var(--muted); flex-wrap: wrap; }
 /* The buttons fill the 44px track (they have no fill of their own, so it looks as it did). */
 .stepper { display: inline-flex; align-items: center; gap: 3px; background: var(--seg); border-radius: 12px; padding: 0; flex-shrink: 0; }
-.stepper button { width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; font-size: 22px; color: var(--ink); padding: 0; }
+.stepper button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; font-size: 22px; color: var(--ink); padding: 0; }
 .stepper span { min-width: 24px; text-align: center; font-size: 18px; font-weight: 800; font-stretch: var(--narrow); color: var(--ink); }
 .settings .stepper span { min-width: 40px; }
 .rcard .label { margin-top: 12px; }
@@ -424,7 +426,6 @@ a:hover { color: #1F4A27; }
 .notes { margin: 0; font-size: 16px; line-height: 1.5; white-space: pre-line; color: var(--muted); }
 .day-bar .grow { flex-grow: 1; }
 .srv { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; font-size: 18px; font-weight: 800; font-stretch: var(--narrow); }
-.srv .ico, .rtime .ico { stroke-width: 2.2; }
 .rtime { display: inline-flex; align-items: center; gap: 5px; }
 /* An ingredient taps off once it is out; a step taps on to keep your place. */
 .ings-tap li { display: block; padding: 0; }
