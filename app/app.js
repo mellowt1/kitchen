@@ -1406,6 +1406,7 @@
     return row;
   }
 
+  let formWas = ''; // the form as it opened (formSnap), to tell an edited Cancel from a plain one
   // refusedOp: a recipe the Worker refused, opened again with everything that was typed.
   function openForm(id, refusedOp) {
     editing = id || null;
@@ -1433,6 +1434,7 @@
     recipeScreen('form');
     if (draft) formError(refusedWhy(draft));
     if (!r) $('fTitle').focus({ preventScroll: true });
+    formWas = JSON.stringify(formSnap());
   }
 
   function closeForm() {
@@ -1441,6 +1443,44 @@
     draft = null; // still in the list behind the pill
     if (back && recipe(back)) showRecipe(back);
     else { openRecipe = null; recipeScreen('home'); }
+  }
+
+  // Everything in the form as typed, row by row, so a Cancel can be undone.
+  function formSnap() {
+    const rows = [...$('fIngredients').children].map((row) => (row.classList.contains('ing-sec')
+      ? { sec: row.querySelector('.s-name').value }
+      : { qty: row.querySelector('.i-qty').value, unit: row.querySelector('.i-unit').value, item: row.querySelector('.i-item').value,
+        aisle: row.querySelector('.i-aisle').value, manual: !!row.dataset.manual }));
+    return { title: $('fTitle').value, servings: $('fServings').value, time: $('fTime').value, veg: $('fVeg').checked,
+      steps: $('fSteps').value, notes: $('fNotes').value, rows };
+  }
+  function fillForm(s) {
+    $('fTitle').value = s.title;
+    $('fServings').value = s.servings;
+    $('fTime').value = s.time;
+    $('fVeg').checked = s.veg;
+    $('fSteps').value = s.steps;
+    $('fNotes').value = s.notes;
+    $('fIngredients').innerHTML = '';
+    for (const x of s.rows) {
+      if ('sec' in x) { secRow(x.sec); continue; }
+      const row = ingRow(null);
+      row.querySelector('.i-qty').value = x.qty;
+      row.querySelector('.i-unit').value = x.unit;
+      row.querySelector('.i-item').value = x.item;
+      row.querySelector('.i-aisle').value = x.aisle;
+      if (x.manual) row.dataset.manual = '1';
+    }
+  }
+
+  // Cancel: an edited form goes with an Undo that opens it again as it was left.
+  function cancelForm() {
+    const snap = formSnap();
+    const changed = JSON.stringify(snap) !== formWas;
+    const id = editing;
+    const was = draft;
+    closeForm();
+    if (changed) toast('Discarded.', () => { openForm(id, was); fillForm(snap); });
   }
 
   function formError(msg, focusEl) {
@@ -2194,7 +2234,7 @@
   });
   $('recipeView').addEventListener('click', recipeViewAction);
   $('newRecipe').addEventListener('click', () => openForm(null));
-  $('cancelForm').addEventListener('click', closeForm);
+  $('cancelForm').addEventListener('click', cancelForm);
   $('recipeForm').addEventListener('submit', saveForm);
   // The empty ingredient rows at the end of the form (a new recipe starts with three).
   function emptyTail() {
