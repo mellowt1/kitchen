@@ -1177,7 +1177,8 @@
   }
   const PLAY = kitSvg('play', 12);
   function stepHtml(r, s, i, factor, at) {
-    return `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}"><span class="n">${i + 1}</span><span>${partsHtml(r, s, i, factor)}</span></li>`;
+    // A step is pressed like a button (tap, Enter or Space); the one you are on is the current step.
+    return `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}" role="button" tabindex="0"${i === at ? ' aria-current="step"' : ''}><span class="n">${i + 1}</span><span>${partsHtml(r, s, i, factor)}</span></li>`;
   }
   function partsHtml(r, s, i, factor) {
     return L.stepParts(s, r.ingredients, factor).map((p, j) => {
@@ -1342,18 +1343,23 @@
       return;
     }
     const step = e.target.closest('[data-step]');
-    if (step) {
-      const i = Number(step.dataset.step);
-      stepAt.set(r.id, stepAt.get(r.id) === i ? -1 : i);
-      renderRecipeView(r);
-      return;
-    }
+    if (step) { markStep(r, Number(step.dataset.step), false); return; }
     if (e.target.closest('[data-cook]')) { openCook(r, openServings || r.servings); return; }
     if (e.target.closest('[data-planit]')) { openPlanSheet(r.id, openServings); return; }
     if (e.target.closest('[data-edit]')) { openForm(r.id); return; }
     if (e.target.closest('[data-del]')) { confirmDelete = true; renderRecipeView(r); return; }
     if (e.target.closest('[data-delno]')) { confirmDelete = false; renderRecipeView(r); return; }
     if (e.target.closest('[data-delyes]')) deleteRecipe(r);
+  }
+
+  // Mark a step as the one you are on (again: unmark it). From the keyboard, focus stays on it.
+  function markStep(r, i, refocus) {
+    stepAt.set(r.id, stepAt.get(r.id) === i ? -1 : i);
+    renderRecipeView(r);
+    if (refocus) {
+      const li = $('recipeView').querySelector(`li[data-step="${i}"]`);
+      if (li) li.focus({ preventScroll: true });
+    }
   }
 
   function deleteRecipe(r) {
@@ -2233,6 +2239,13 @@
     if (b && e.detail === 0) jumpTo(b.dataset.letter, true);
   });
   $('recipeView').addEventListener('click', recipeViewAction);
+  // Enter or Space on a step (not on a timer inside it, which is its own button).
+  $('recipeView').addEventListener('keydown', (e) => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('li[data-step]')) return;
+    e.preventDefault();
+    const r = recipe(openRecipe);
+    if (r) markStep(r, Number(e.target.dataset.step), true);
+  });
   $('newRecipe').addEventListener('click', () => openForm(null));
   $('cancelForm').addEventListener('click', cancelForm);
   $('recipeForm').addEventListener('submit', saveForm);
