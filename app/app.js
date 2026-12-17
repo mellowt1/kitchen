@@ -1359,8 +1359,10 @@
   function deleteRecipe(r) {
     // Days it is planned on keep its name as text, so the week still reads right.
     const ops = [];
+    const prevDays = []; // as they were, for Undo
     for (const d of Object.values(db)) {
       if (d.type === 'day' && d.kind === 'recipe' && d.recipeId === r.id) {
+        prevDays.push(d);
         ops.push(upsertOp('day', { id: d.id, kind: 'text', recipeId: null, text: r.title.slice(0, 200), servings: d.servings || null }));
       }
     }
@@ -1369,7 +1371,8 @@
     confirmDelete = false;
     enqueue(ops);
     recipeScreen('home');
-    toast(`Deleted ${r.title}.`);
+    // Undo puts the recipe and its days back with fresh stamps, which beat the delete on the Worker.
+    toast(`Deleted ${r.title}.`, () => enqueue([upsertOp('recipe', r), ...prevDays.map((d) => upsertOp('day', d))]));
   }
 
   /* ---------- Recipe form ---------- */
