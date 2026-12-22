@@ -308,18 +308,36 @@ test('a dinner written as just "pizza" is a pizza night; "pizza at Anna\'s" is n
 });
 
 test('stepParts: amounts where an ingredient is used, timers, once per step, scaled', () => {
-  const ings = [
-    { qty: 400, unit: 'g', item: 'beef sirloin' }, { qty: 1, unit: '', item: 'red onion' },
+  const ingredients = [
+    { qty: 400, unit: 'g', item: 'beef sirloin', aisle: 'meat' }, { qty: 1, unit: '', item: 'red onion' },
     { qty: 2, unit: '', item: 'tomatoes' }, { qty: null, unit: '', item: 'salt' }, { qty: 3, unit: 'cloves', item: 'garlic' },
   ];
-  const p = L.stepParts('Sear the beef for 2 min, then the onion and tomato with the beef. Salt.', ings);
-  assert.deepEqual(p, [
+  const at = (step, factor) => L.stepParts({ ingredients, steps: [step] }, 0, factor);
+  assert.deepEqual(at('Sear the beef for 2 min, then the onion and tomato with the beef. Salt.'), [
     { text: 'Sear the ' }, { amt: '400 g beef' }, { text: ' for ' }, { timer: '2 min', secs: 120 },
     { text: ', then the ' }, { amt: '1 onion' }, { text: ' and ' }, { amt: '2 tomato' }, { text: ' with the beef. Salt.' },
   ]);
-  const half = L.stepParts('Crush the garlic. Simmer 1-2 hours.', ings, 0.5);
-  assert.deepEqual(half, [{ text: 'Crush the ' }, { amt: '1½ cloves garlic' }, { text: '. Simmer ' }, { timer: '1-2 hours', secs: 3600 }, { text: '.' }]);
-  assert.deepEqual(L.stepParts('Rest it.', ings), [{ text: 'Rest it.' }]);
+  assert.deepEqual(at('Crush the garlic. Simmer 1-2 hours.', 0.5), [{ text: 'Crush the ' }, { amt: '1½ cloves garlic' }, { text: '. Simmer ' }, { timer: '1-2 hours', secs: 3600 }, { text: '.' }]);
+  assert.deepEqual(at('Rest it.'), [{ text: 'Rest it.' }]);
+});
+
+test('stepParts: never a wrong amount', () => {
+  const amts = (ingredients, steps, factor) => steps.map((_, i) => L.stepParts({ ingredients, steps }, i, factor).filter((p) => p.amt).map((p) => p.amt));
+  // The water for the rice is not the rice.
+  const rice = [{ qty: 100, unit: 'g', item: 'rice, raw' }, { qty: 250, unit: 'g', item: 'water, for the rice' }];
+  assert.deepEqual(amts(rice, ['Rinse the rice.', 'Cook the rice.']), [['100 g rice'], []]);
+  // Two ingredients share the word: say nothing.
+  const oil = [{ qty: 10, unit: 'g', item: 'olive oil' }, { qty: 5, unit: 'g', item: 'sesame oil' }];
+  assert.deepEqual(amts(oil, ['Heat the oil.', 'Add the sesame oil.']), [[], ['5 g sesame oil']]);
+  // An amount written in the step wins, and follows the servings.
+  const butter = [{ qty: 60, unit: 'g', item: 'butter' }];
+  assert.deepEqual(amts(butter, ['Melt 30 g of the butter.', 'Add the rest of the butter.'], 2), [['60 g'], []]);
+  assert.deepEqual(amts(butter, ['Melt half the butter.']), [[]]);
+  assert.deepEqual(amts(butter, ['Melt a little butter.']), [[]]);
+  assert.deepEqual(amts([{ qty: 100, unit: 'ml', item: 'light lager' }], ['Warm 100 ml beer.', 'Use 80 ml batter.'], 2), [['200 ml'], []]);
+  // The steak garlic is garlic, not steak.
+  const steak = [{ qty: 150, unit: 'g', item: 'beef steak', aisle: 'meat' }, { qty: 5, unit: 'g', item: 'garlic, minced' }];
+  assert.deepEqual(amts(steak, ['Mix the steak garlic with oil.', 'Coat the steak.']), [['5 g garlic'], []]);
 });
 
 test('shopping: a Check line marked need is counted to buy until ticked', () => {

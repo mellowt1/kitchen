@@ -1180,7 +1180,7 @@
     return `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}"><span class="n">${i + 1}</span><span>${partsHtml(r, s, i, factor)}</span></li>`;
   }
   function partsHtml(r, s, i, factor) {
-    return L.stepParts(s, r.ingredients, factor).map((p, j) => {
+    return L.stepParts(r, i, factor).map((p, j) => {
       if (p.amt) return `<b class="amt">${esc(p.amt)}</b>`;
       if (p.timer) {
         const key = r.id + ':' + i + ':' + j;

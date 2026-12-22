@@ -634,28 +634,60 @@
 
   /* A method step in parts, so the page can show amounts and timers where they are used:
    * "Sear the beef for 2 min" -> [{ text: 'Sear the ' }, { amt: '400 g beef' }, { text: ' for ' },
-   * { timer: '2 min', secs: 120 }]. An ingredient is found by its name, or by one of its longer
-   * words ("beef" for "beef sirloin"), once per step; one without an amount stays plain text. */
+   * { timer: '2 min', secs: 120 }]. An amount is shown only when it is certain: one ingredient fits
+   * the word, no other shares it ("rice" and "water, for the rice"), and it is the first step that
+   * names it. Anything unclear stays plain text: no amount is better than a wrong one. */
   const TIMER_RE = /(\d+(?:[.,]\d+)?)(?:\s*(?:-|–|to)\s*\d+(?:[.,]\d+)?)?\s*(minutes?|mins?|hours?|hrs?|hr|seconds?|secs?)\b/gi;
-  function stepParts(text, ingredients, factor = 1) {
-    const s = String(text || '');
+  const STEP_UNIT = 'kg|g|ml|l|tbsp|tsp';
+  const WRITTEN_RE = new RegExp('(\\d+(?:[.,]\\d+)?)\\s*(' + STEP_UNIT + ')\\b(?=\\s+(?:of\\s+)?(?:the\\s+|their\\s+)?((?:\\S+\\s*){1,3}))', 'gi');
+  const JUST_WRITTEN_RE = new RegExp('\\d\\s*(?:' + STEP_UNIT + ')\\s+(?:\\S+\\s+){0,2}$', 'i');
+  const PARTLY_RE = /\b(half|rest|remaining|some|more|leftover|extra|a little|splash|dash(?:es)?|pinch)\b[^.,]*$/i;
+  const LOOSE_RE = /^(minute|hour|fresh|whole|ground|lean|leftover|raw|large|small)s?$/;
+  // As the last word of a longer name these fit too much ("sauce" for "soy sauce").
+  const GENERIC_RE = /^(sticks?|leaf|leaves|cubes?|stalks?|berr(y|ies)|sauce|powder|dough|juice)$/;
+  const wordRe = (w) => new RegExp('\\b' + w.replace(/(oes|es|s)$/, (m) => (m === 'oes' ? 'o' : '')).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:es|s)?\\b', 'i');
+  const plainItem = (item) => String(item || '').toLowerCase().split(/[,(/]| or /)[0].trim();
+  // The words that point at each ingredient and at no other one in the recipe.
+  function stepWords(ings) {
+    const names = ings.map((g) => plainItem(g.item));
+    const alone = (w, i) => ings.every((g, j) => j === i || !(wordRe(w).test(names[j]) || wordRe(w).test(String(g.item || '').split(/, for /)[0])));
+    return names.map((name, i) => {
+      const ws = name.split(/\s+/);
+      const meat = ings[i].aisle === 'meat' ? ws.filter((w) => w.length > 3 && !LOOSE_RE.test(w)) : [];
+      return [...new Set([name, ws[ws.length - 1], ...meat])].filter((w) => w.length > 2 && (w === name || !GENERIC_RE.test(w)) && alone(w, i));
+    });
+  }
+  function stepParts(recipe, at, factor = 1) {
+    const steps = recipe.steps || [];
+    const s = String(steps[at] || '');
+    const ings = recipe.ingredients || [];
     const hits = []; // [start, end, part]
     const free = (a, b) => hits.every(([x, y]) => b <= x || a >= y);
-    const esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    for (const g of ingredients || []) {
-      if (g.qty == null || !g.item) continue;
-      const item = String(g.item).toLowerCase().trim();
-      const words = item.split(/\s+/).filter((w) => w.length >= 4).reverse();
-      for (const w of [item, ...words.filter((w) => w !== item)]) {
-        const stem = w.replace(/(es|s)$/, '');
-        const re = new RegExp('\\b' + esc(stem) + '(?:es|s)?\\b', 'i');
-        const m = re.exec(s);
-        if (m && free(m.index, m.index + m[0].length)) {
-          hits.push([m.index, m.index + m[0].length, { amt: amountText(scale(g.qty, factor), g.unit) + ' ' + m[0] }]);
-          break;
-        }
-      }
+    // Written in the step itself ("30 g of the butter"): it follows the servings. It belongs to an
+    // ingredient by its name, or by being that very amount ("100 ml beer" for 100 ml of lager).
+    for (const m of s.matchAll(WRITTEN_RE)) {
+      const n = parseFloat(m[1].replace(',', '.'));
+      const unit = m[2].toLowerCase();
+      const known = ings.some((g) => (g.qty === n && g.unit === unit) || wordRe(plainItem(g.item).split(/\s+/).pop() || '-').test(m[3]));
+      if (known) hits.push([m.index, m.index + m[0].length, { amt: amountText(scale(n, factor), unit) }]);
     }
+    stepWords(ings).forEach((words, i) => {
+      const g = ings[i];
+      if (g.qty == null) return;
+      for (const w of words) {
+        const m = wordRe(w).exec(s);
+        if (!m || !free(m.index, m.index + m[0].length)) continue;
+        const before = s.slice(0, m.index);
+        const seen = steps.slice(0, at).some((p) => words.some((x) => wordRe(x).test(p)));
+        // "the steak garlic" is the garlic for the steak, so no steak amount there.
+        const next = /^\s+([a-z]+)/i.exec(s.slice(m.index + m[0].length));
+        const other = next && ings.some((x, j) => j !== i && wordRe(plainItem(x.item).split(/\s+/).pop()).test(next[1]));
+        if (!seen && !other && !JUST_WRITTEN_RE.test(before) && !PARTLY_RE.test(before)) {
+          hits.push([m.index, m.index + m[0].length, { amt: amountText(scale(g.qty, factor), /^pieces?$/.test(g.unit || '') ? '' : g.unit) + ' ' + m[0] }]);
+        }
+        break;
+      }
+    });
     TIMER_RE.lastIndex = 0;
     for (let m; (m = TIMER_RE.exec(s));) {
       if (!free(m.index, m.index + m[0].length)) continue;
@@ -666,13 +698,13 @@
     }
     hits.sort((a, b) => a[0] - b[0]);
     const out = [];
-    let at = 0;
+    let from = 0;
     for (const [a, b, part] of hits) {
-      if (a > at) out.push({ text: s.slice(at, a) });
+      if (a > from) out.push({ text: s.slice(from, a) });
       out.push(part);
-      at = b;
+      from = b;
     }
-    if (at < s.length) out.push({ text: s.slice(at) });
+    if (from < s.length) out.push({ text: s.slice(from) });
     return out;
   }
 
