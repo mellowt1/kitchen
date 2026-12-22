@@ -1,6 +1,6 @@
 # Kitchen
 
-A week plan each (breakfast, lunch and dinner), the recipes, one shopping list and Paul's New York pizza dough, shared by Paul and Olivia. Plan a meal on one phone and it shows on the other within about ten seconds. Tick things off in the shop without signal; the ticks sync when you are back online.
+Paul's week plan (breakfast, lunch and dinner), the recipes, one shopping list and his New York pizza dough. Plan a meal on the phone and it shows on the laptop within about ten seconds. Tick things off in the shop without signal; the ticks sync when you are back online.
 
 **No recipes or plans live in this repo.** The page ships empty and loads everything from the `paul-hub` Worker with the code in the link, so the repo can be public.
 
@@ -16,13 +16,13 @@ The kitchen has its **own** code (`KITCHEN_CODE` in the Worker), not the to-do's
 
 Open the link in Safari, tap Share, then **Add to Home Screen**. It opens full screen with the pizza icon and works offline: the last copy and any changes are kept on the phone.
 
-**Sharing with Olivia:** send her the same link with `&p=olivia` on the end, so her phone opens on her plan (a message or a QR). She needs no account. The switch at the top of Week changes plans any time, and each phone remembers its choice. Keep your own copy of the link and QR in a `my-link.local.txt` / `.png` next to this README; `*.local.*` files are never committed.
+**One plan:** the plan is Paul's alone since 22 Dec 2026. Meals saved before that in Olivia's plan stay on the Worker but are not shown or counted, and a link ending in `&p=olivia` opens the same plan as any other. Keep your own copy of the link and QR in a `my-link.local.txt` / `.png` next to this README; `*.local.*` files are never committed.
 
 ## The four tabs
 
-* **Week**: Monday to Sunday, with a Paul / Olivia switch: each has their own plan. Every day shows dinner; breakfast and lunch show only once one is planned. Tap a day, pick the meal, then pick a recipe, write something ("Dinner at friends"), set servings, make it pizza night, copy it to the other plan with "Same for Olivia" (or Paul), or clear it. On mix day a banner says "Mix the dough today".
-* **Recipes**: the cookbook as an index, each letter over a card of its recipes A to Z with their cooking time and a leaf on vegetarian ones. Scroll through it like any list, or tap or drag the A to Z down the right edge to go straight to a letter. Search shows every match on one page. The servings stepper scales the amounts. Plan it puts it on a day, for both or one of you, as breakfast, lunch or dinner. The round + adds a recipe by hand, and Edit changes one; ingredients can sit under sections such as "For the marinade", and cups and pieces are among the units; the aisle is guessed from the item's name.
-* **Shopping**: this week's planned recipes from both plans and every meal, added up per item and scaled by servings, plus your own items, in supermarket order. The same recipe for the same meal in both plans is one pot: counted once, at the larger servings. Tick, untick all, remove your own items.
+* **Week**: Monday to Sunday. Every day shows dinner; breakfast and lunch show only once one is planned. Tap a day, pick the meal, then pick a recipe, write something ("Dinner at friends"), set servings, make it pizza night, or clear it. On mix day a banner says "Mix the dough today".
+* **Recipes**: the cookbook as an index, each letter over a card of its recipes A to Z with their cooking time and a leaf on vegetarian ones. Scroll through it like any list, or tap or drag the A to Z down the right edge to go straight to a letter. Search shows every match on one page. The servings stepper scales the amounts. Plan it puts it on a day, as breakfast, lunch or dinner. The round + adds a recipe by hand, and Edit changes one; ingredients can sit under sections such as "For the marinade", and cups and pieces are among the units; the aisle is guessed from the item's name.
+* **Shopping**: this week's planned recipes, every meal, added up per item and scaled by servings, plus your own items, in supermarket order. Tick, untick all, remove your own items.
 * **Dough**: size, pizzas, thin, regular or thick, gluten free; grams with baker's percentages (tap a percentage to change it). Pick the pizza night and it says when to mix (3 days before, the day before for gluten free), and adds the night to the week and the flour and yeast to shopping.
 
 On the laptop, Week and Shopping sit side by side.
@@ -69,7 +69,7 @@ On localhost the page talks to `http://localhost:8787` and skips the service wor
 
 ## Claude Desktop (recipes by chat, on the PC)
 
-`mcp/server.mjs` gives Claude Desktop eight kitchen tools: list, get, save and delete recipes, see both plans for a week, plan or clear a breakfast, lunch or dinner for both of you or one, and add to the shopping list. It uses the kitchen code, like the app, so it can only touch the kitchen.
+`mcp/server.mjs` gives Claude Desktop eight kitchen tools: list, get, save and delete recipes, see the plan for a week, plan or clear a breakfast, lunch or dinner, and add to the shopping list. It uses the kitchen code, like the app, so it can only touch the kitchen.
 
 Set up once: `cd mcp; npm install`, then add this to Claude Desktop's config (Settings, Developer, Edit Config) and restart Claude Desktop:
 

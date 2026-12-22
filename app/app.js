@@ -63,13 +63,12 @@
   $('app').hidden = false;
 
   const KEY = 'kitchen.v1.' + code;
-  const ui = Object.assign({ tab: 'week', who: 'paul' }, store.get('kitchen.ui') || {});
+  const ui = Object.assign({ tab: 'week' }, store.get('kitchen.ui') || {});
   delete ui.vegOnly; // the old "Vegetarian only" filter; the list is two groups now
+  delete ui.who; // whose plan was on screen, from when there were two
   const saveUi = () => store.set('kitchen.ui', ui);
-  // Whose plan the Week shows. Olivia's link carries &p=olivia, so her phone opens on hers.
+  const WHO = L.PEOPLE[0]; // whose plan this is: a day record carries the name
   const askedWho = params.get('p');
-  if (L.PEOPLE.includes(askedWho)) { ui.who = askedWho; saveUi(); }
-  if (!L.PEOPLE.includes(ui.who)) ui.who = 'paul';
 
   /* Views: which screens and sheets get opened, counted on this phone per day and sent to paul-hub
    * in one small beacon when the app is hidden (POST /api/views/:code, text/plain, no preflight).
@@ -89,8 +88,7 @@
     const hub = () => API;
     // The kitchen's own code as remembered above (the app's `code` is shadowed in here).
     const code = () => { const c = store.get('kitchen.code'); return CODE_RE.test(c || '') ? c : ''; };
-    // Whose phone: the person the link names with ?p= (not the Week switch, which shows either
-    // plan); '' when the link names no one.
+    // Whose phone: the person the link names with ?p=; '' when it names no one.
     const who = () => (L.PEOPLE.includes(askedWho) ? askedWho : '');
     const MAX_NAMES = 60, KEEP_DAYS = 8;
     const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -181,6 +179,8 @@
 
   const recipe = (id) => db[keyOf('recipe', id)];
   const dayRec = (id) => db[keyOf('day', id)];
+  // A meal in the plan on screen; the kept meals of the old second plan are not.
+  const planned = (r) => r.type === 'day' && L.PEOPLE.includes(r.id.split(':')[2]);
   const dough = () => Object.assign({}, L.DOUGH_DEFAULT, db['dough:dough'] || {}, { id: 'dough' });
   const recipes = () => Object.values(db).filter((r) => r.type === 'recipe').sort((a, b) => a.title.localeCompare(b.title));
 
@@ -203,7 +203,7 @@
     const d = dough();
     if (d.night && d.night >= t) out.add(d.night);
     for (const r of Object.values(db)) {
-      if (r.type === 'day' && L.isPizzaNight(r)) {
+      if (planned(r) && L.isPizzaNight(r)) {
         const date = L.dateOfDayId(r.id);
         if (date >= t) out.add(date);
       }
@@ -338,28 +338,26 @@
     $('weekLabel').textContent = L.weekRange(week);
     $('weekTitle').textContent = 'Week ' + weekNum(week);
     $('thisWeek').hidden = weekOffset === 0;
-    $('whoSeg').dataset.on = ui.who;
-    for (const b of document.querySelectorAll('[data-who]')) b.setAttribute('aria-checked', String(b.dataset.who === ui.who));
     $('days').classList.toggle('wait', notYet());
     if (notYet()) {
       $('days').innerHTML = `<p class="empty-note">${esc(waitNote())}</p>`;
       $('mixBanner').hidden = true;
       return;
     }
-    const sameRail = railWeek === week + ui.who;
+    const sameRail = railWeek === week;
     const filled = new Set();
     // Dinner always shows; breakfast and lunch only once one is planned.
     $('days').innerHTML = L.weekDays(week).map((d) => {
       const isToday = d.date === t;
-      const meals = L.MEALS.filter((m) => m === 'dinner' || dayRec(L.mealId(d.id, ui.who, m)));
+      const meals = L.MEALS.filter((m) => m === 'dinner' || dayRec(L.mealId(d.id, WHO, m)));
       // A day with only dinner reads like before; the names show once there is more.
       const named = meals.length > 1;
       // His calendar has something over dinner that day (set by the hub; no title reaches here).
-      const out = st.away.includes(d.date) ? L.PERSON_NAME.paul + ' out' : '';
-      const views = meals.map((m) => dayView(L.mealId(d.id, ui.who, m)));
+      const out = st.away.includes(d.date) ? 'Out' : '';
+      const views = meals.map((m) => dayView(L.mealId(d.id, WHO, m)));
       // A ticket on the rail: the meal's name over what it is once there is more than dinner;
       // recipe titles without their bracket, so they fit half the width.
-      const dinnerId = L.mealId(d.id, ui.who, 'dinner');
+      const dinnerId = L.mealId(d.id, WHO, 'dinner');
       const cooked = isCooked(dinnerId);
       const lines = meals.map((m, i) => {
         const v = views[i];
@@ -388,9 +386,9 @@
     }).join('')
       + totalTicket(week, sameRail);
     railFilled = filled;
-    if (!sameRail && quietRail) { railWeek = week + ui.who; quietRail = false; }
-    if (!sameRail && railWeek !== week + ui.who) {
-      railWeek = week + ui.who;
+    if (!sameRail && quietRail) { railWeek = week; quietRail = false; }
+    if (!sameRail && railWeek !== week) {
+      railWeek = week;
       $('days').classList.remove('drop', 'from-l', 'from-r');
       void $('days').offsetWidth; // start the drop again
       $('days').classList.add('drop');
@@ -410,12 +408,12 @@
   // The number, the cart and what is left to buy; a number that changed ticks over.
   function totalTicket(week, sameRail) {
     const list = L.shoppingList(week, db);
-    const n = L.weekDays(week).filter((d) => dayRec(L.mealId(d.id, ui.who, 'dinner'))).length;
+    const n = L.weekDays(week).filter((d) => dayRec(L.mealId(d.id, WHO, 'dinner'))).length;
     const was = sameRail ? railCounts : null;
     railCounts = [n, list.toBuy];
     const tick = (i) => (was && was[i] !== railCounts[i] ? ` tick${flip % 2 ? '' : '2'}` : '');
     if (was && (was[0] !== n || was[1] !== list.toBuy)) flip++;
-    const said = plural(n, 'dinner', 'dinners') + ' for ' + L.PERSON_NAME[ui.who] + '. ' + (list.total ? (list.toBuy ? list.toBuy + ' to buy' : 'All bought') : 'Shopping');
+    const said = plural(n, 'dinner', 'dinners') + '. ' + (list.total ? (list.toBuy ? list.toBuy + ' to buy' : 'All bought') : 'Shopping');
     return `<button type="button" class="tk-total" data-goshop aria-label="${esc(said)}"><b class="num"><span class="${tick(0)}">${n}</span></b>`
       + `<span class="tk-go">${ICON.cart}<span class="num"><span class="${tick(1)}">${list.total && !list.toBuy ? kitSvg('check', 20) : list.toBuy || ''}</span></span></span></button>`;
   }
@@ -451,12 +449,12 @@
 
   const sheetHead = (label, title) => `<div class="sheet-head"><div class="titles"><h2 id="sheetTitle">${esc(title)}</h2><span class="label">${esc(label)}</span></div><button type="button" class="round" data-close aria-label="Close"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></div>`;
 
-  // The recipes planned most (any week, either plan), the latest first among equals; the one on
+  // The recipes planned most (any week), the latest first among equals; the one on
   // the meal now leads. A week is planned from about ten recipes, so these come before the A to Z.
   function oftenPicked(curId, n) {
     const seen = new Map(); // recipeId -> [times, last]
     for (const r of Object.values(db)) {
-      if (r.type !== 'day' || r.kind !== 'recipe' || !recipe(r.recipeId)) continue;
+      if (!planned(r) || r.kind !== 'recipe' || !recipe(r.recipeId)) continue;
       const x = seen.get(r.recipeId) || [0, 0];
       seen.set(r.recipeId, [x[0] + 1, Math.max(x[1], r.updatedAt || 0)]);
     }
@@ -478,24 +476,21 @@
   }
 
   const PLACEHOLDER = { breakfast: 'Overnight oats, toast', lunch: 'Leftovers, a sandwich', dinner: 'Leftovers, dinner at friends' };
-  const otherOf = (who) => L.PEOPLE.find((p) => p !== who);
 
-  // The sheet for one meal of the person whose plan is on screen; the meal row switches meals.
+  // The sheet for one meal; the meal row switches meals.
   // Dinner only, unless asked: the meal row shows once breakfast or lunch is planned that day,
   // the sheet is for one of them, or "Breakfast or lunch" is tapped.
   function daySheetHtml(day, meal, meals) {
-    const who = ui.who;
-    const showMeals = meals || meal !== 'dinner' || L.MEALS.some((m) => m !== 'dinner' && dayRec(L.mealId(day, who, m)));
-    const id = L.mealId(day, who, meal);
+    const showMeals = meals || meal !== 'dinner' || L.MEALS.some((m) => m !== 'dinner' && dayRec(L.mealId(day, WHO, m)));
+    const id = L.mealId(day, WHO, meal);
     const rec = dayRec(id);
     const date = L.dateOfDayId(day);
     const r = rec && rec.kind === 'recipe' ? recipe(rec.recipeId) : null;
-    // Paul mostly cooks for himself: a new meal on his plan starts at one serving.
-    const servings = (rec && rec.servings) || (r && r.servings) || (L.isPizzaNight(rec) ? dough().count : meal === 'dinner' && who !== 'paul' ? 2 : 1);
+    // Paul mostly cooks for himself: a new meal starts at one serving.
+    const servings = (rec && rec.servings) || (r && r.servings) || (L.isPizzaNight(rec) ? dough().count : 1);
     const many = recipes().length;
-    const other = otherOf(who);
-    const html = sheetHead(`${L.PERSON_NAME[who]}, ${L.dayName(date)}`, L.dayMonth(date))
-      + (showMeals ? `<div class="seg meals" role="radiogroup" aria-label="Meal">${L.MEALS.map((m) => `<button type="button" role="radio" data-meal="${m}" aria-checked="${m === meal}">${L.MEAL_NAME[m]}${m !== meal && dayRec(L.mealId(day, who, m)) ? '<span class="dot" aria-label=", planned"></span>' : ''}</button>`).join('')}</div>` : '')
+    const html = sheetHead(L.dayName(date), L.dayMonth(date))
+      + (showMeals ? `<div class="seg meals" role="radiogroup" aria-label="Meal">${L.MEALS.map((m) => `<button type="button" role="radio" data-meal="${m}" aria-checked="${m === meal}">${L.MEAL_NAME[m]}${m !== meal && dayRec(L.mealId(day, WHO, m)) ? '<span class="dot" aria-label=", planned"></span>' : ''}</button>`).join('')}</div>` : '')
       + `<div class="set-row"><span id="srvLabel">${L.isPizzaNight(rec) ? 'Pizzas' : 'Servings'}</span><div class="stepper"><button type="button" data-srv="-1" aria-label="Fewer">${kitSvg('minus', 18)}</button><span id="srvVal">${servings}</span><button type="button" data-srv="1" aria-label="More">${kitSvg('plus', 18)}</button></div></div>`
       + '<span class="label">Write it</span>'
       + `<form class="write" id="writeForm" autocomplete="off"><label class="sr" for="writeInput">${L.MEAL_NAME[meal]}</label><input id="writeInput" maxlength="200" enterkeyhint="done" placeholder="${PLACEHOLDER[meal]}" value="${rec && rec.kind === 'text' && !L.isPizzaText(rec.text) ? esc(rec.text) : ''}"><button type="submit" class="btn btn-red">Save</button></form>`
@@ -505,7 +500,6 @@
       + (many > 6 ? '<label class="sr" for="pickFind">Find a recipe</label><input id="pickFind" class="find" type="search" placeholder="Find a recipe" autocomplete="off">' : '')
       + `<div class="card picks" id="picks">${pickListHtml(r && r.id)}</div>`
       + (rec ? '<div class="sheet-actions">'
-        + `<button type="button" class="btn btn-line" data-act="copy">Same for ${L.PERSON_NAME[other]}</button>`
         + `<button type="button" class="btn btn-line" data-act="clear">Clear ${meal}</button>`
         + '</div>' : '')
       + (showMeals ? '' : '<button type="button" class="quiet" data-act="meals">Breakfast or lunch</button>');
@@ -570,12 +564,6 @@
     if (act.dataset.act === 'pizza') {
       saveDay(s.id, { kind: 'pizza', servings: s.touched || L.isPizzaNight(rec) ? s.servings : dough().count });
       closeSheet();
-    } else if (act.dataset.act === 'copy' && rec) {
-      const other = otherOf(ui.who);
-      const id = L.mealId(s.day, other, s.meal);
-      const prev = saveDay(id, { kind: rec.kind, recipeId: rec.recipeId || null, text: rec.text || '', servings: rec.servings || null });
-      closeSheet();
-      toast(`Copied to ${L.PERSON_NAME[other]}'s ${s.meal}.`, () => restore('day', id, prev));
     } else if (act.dataset.act === 'clear') {
       const prev = rec;
       const id = s.id;
@@ -603,21 +591,18 @@
     const r = recipe(s.recipeId);
     const week = weekAt(s.offset);
     const t = today();
-    const whoList = ['both', ...L.PEOPLE];
-    const shown = s.who === 'both' ? ui.who : s.who; // whose plan the free or taken days show
     return sheetHead('Plan it', r ? r.title : '')
-      + `<div class="seg" role="radiogroup" aria-label="For">${whoList.map((w) => `<button type="button" role="radio" data-pwho="${w}" aria-checked="${w === s.who}">${w === 'both' ? 'Both' : L.PERSON_NAME[w]}</button>`).join('')}</div>`
       + (s.meals || s.meal !== 'dinner' ? `<div class="seg meals" role="radiogroup" aria-label="Meal">${L.MEALS.map((m) => `<button type="button" role="radio" data-pmeal="${m}" aria-checked="${m === s.meal}">${L.MEAL_NAME[m]}</button>`).join('')}</div>` : '')
       + `<div class="head"><span class="label">Week ${weekNum(week)}, ${esc(L.weekRange(week))}</span><div class="arrows"><button type="button" class="round" data-pweek="-1" aria-label="Previous week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button><button type="button" class="round" data-pweek="1" aria-label="Next week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></button></div></div>`
       + '<div class="card">' + L.weekDays(week).map((d) => {
-        const v = dayView(L.mealId(d.id, shown, s.meal));
+        const v = dayView(L.mealId(d.id, WHO, s.meal));
         return `<button type="button" class="planday${d.date === t ? ' today' : ''}" data-plan="${d.id}"><span class="day-when"><b>${d.short}</b><span>${d.dayNum}</span></span><span class="now${v.cls === 'empty' ? ' empty' : ''}">${esc(v.cls === 'empty' ? 'Free' : v.title)}</span></button>`;
       }).join('') + '</div>'
       + (s.meals || s.meal !== 'dinner' ? '' : '<button type="button" class="quiet" data-pmeals>Breakfast or lunch</button>');
   }
 
   function openPlanSheet(recipeId, servings) {
-    openSheet({ kind: 'plan', recipeId, servings, offset: weekOffset, who: 'both', meal: 'dinner' }, '');
+    openSheet({ kind: 'plan', recipeId, servings, offset: weekOffset, meal: 'dinner' }, '');
     $('sheetBody').innerHTML = planSheetHtml();
   }
 
@@ -634,10 +619,9 @@
       $('sheetBody').innerHTML = planSheetHtml();
       return;
     }
-    const pick = e.target.closest('[data-pwho], [data-pmeal]');
+    const pick = e.target.closest('[data-pmeal]');
     if (pick) {
-      if (pick.dataset.pwho) s.who = pick.dataset.pwho;
-      else s.meal = pick.dataset.pmeal;
+      s.meal = pick.dataset.pmeal;
       $('sheetBody').innerHTML = planSheetHtml();
       return;
     }
@@ -645,18 +629,16 @@
     if (!pd) return;
     const day = pd.dataset.plan;
     closeSheet();
-    // Servings not set on the recipe page: one when it is for Paul alone, else the recipe's own.
-    const r = recipe(s.recipeId);
-    const servings = s.servings || (s.who === 'paul' ? 1 : (r && r.servings) || null);
-    planFor(day, s.who === 'both' ? L.PEOPLE : [s.who], s.meal, { kind: 'recipe', recipeId: s.recipeId, servings },
+    // Servings not set on the recipe page: one, he cooks for himself.
+    planFor(day, s.meal, { kind: 'recipe', recipeId: s.recipeId, servings: s.servings || 1 },
       `Planned for ${L.longDate(L.dateOfDayId(day))}.`);
   }
 
-  // Put the same meal in one or both plans, with one Undo for all of it.
-  function planFor(day, people, meal, fields, said) {
-    const prev = people.map((p) => [L.mealId(day, p, meal), dayRec(L.mealId(day, p, meal))]);
-    enqueue(prev.map(([id]) => upsertOp('day', Object.assign({ id, recipeId: null, text: '', servings: null }, fields))));
-    toast(said, () => enqueue(prev.map(([id, was]) => was ? upsertOp('day', was) : deleteOp('day', id))));
+  // Put a meal on a day, with Undo.
+  function planFor(day, meal, fields, said) {
+    const id = L.mealId(day, WHO, meal);
+    const prev = saveDay(id, fields);
+    toast(said, () => restore('day', id, prev));
   }
 
   /* ---------- Shopping ---------- */
@@ -1662,7 +1644,7 @@
   function addNightToWeek() {
     const s = dough();
     if (!s.night) return;
-    planFor(L.dayIdOf(s.night), L.PEOPLE, 'dinner', { kind: 'pizza', servings: s.count }, `Pizza night is on ${L.longDate(s.night)}.`);
+    planFor(L.dayIdOf(s.night), 'dinner', { kind: 'pizza', servings: s.count }, `Pizza night is on ${L.longDate(s.night)}.`);
   }
 
   function addNightToShopping() {
@@ -1860,8 +1842,8 @@
     if (!splitOldDays() && !fixTitles()) renderAll();
   }
 
-  // Before each had a plan, a day was one dinner for both ('<week>:<day>'). Give each of
-  // them that dinner, unless they already planned their own, and remove the old record.
+  // A day was once one shared dinner ('<week>:<day>'). Move it into the plan, unless a newer
+  // dinner is there already, and remove the old record.
   // A phone still on the old page may write one more; the next sync splits that too.
   function splitOldDays() {
     const ops = [];
@@ -2054,23 +2036,22 @@
     renderShop();
   };
   /* A link straight onto one week's Week view (Morning's Sunday "plan next week" card):
-   * #week=2026-W50 (or next), and &p=paul or &p=olivia for whose plan. It is read on load and when
+   * #week=2026-W50 (or next). It is read on load and when
    * the hash changes, then taken off the address, so a reload or Add to Home Screen opens as usual.
-   * The ?c= and ?p= in the address work as before. */
+   * The ?c= in the address works as before. */
   function linkedWeek() {
     if (!location.hash) return null;
     const h = new URLSearchParams(location.hash.slice(1));
     if (!h.has('week')) return null;
     history.replaceState(null, '', location.pathname + location.search);
     const by = L.linkWeekOffset(h.get('week'), today());
-    return by === null ? null : { by, who: L.PEOPLE.includes(h.get('p')) ? h.get('p') : null };
+    return by === null ? null : { by };
   }
   window.addEventListener('hashchange', () => {
     const go = linkedWeek();
     if (!go) return;
     if (sheet) closeSheet();
     if (!$('cook').hidden) closeCook();
-    if (go.who && go.who !== ui.who) { ui.who = go.who; saveUi(); }
     if (go.by !== weekOffset) { railFrom = go.by > weekOffset ? 'r' : 'l'; weekOffset = go.by; shopTicket = ''; }
     if (ui.tab !== 'week') setTab('week'); else renderWeek();
     renderShop();
@@ -2080,14 +2061,6 @@
   $('thisWeek').addEventListener('click', () => goWeek(0));
   $('shopPrev').addEventListener('click', () => goWeek(-1));
   $('shopNext').addEventListener('click', () => goWeek(1));
-  $('whoSeg').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-who]');
-    if (!b || b.dataset.who === ui.who) return;
-    railFrom = L.PEOPLE.indexOf(b.dataset.who) > L.PEOPLE.indexOf(ui.who) ? 'r' : 'l';
-    ui.who = b.dataset.who;
-    saveUi();
-    renderWeek();
-  });
   // A meal with a recipe opens the recipe; anything else opens the sheet to plan it.
   $('days').addEventListener('click', (e) => {
     if (e.target.closest('[data-goshop]')) { setTab('shop'); return; }
@@ -2104,7 +2077,7 @@
     if (!b) return;
     const line = e.target.closest('[data-m]');
     const meal = line ? line.dataset.m : 'dinner';
-    const rec = dayRec(L.mealId(b.dataset.day, ui.who, meal));
+    const rec = dayRec(L.mealId(b.dataset.day, WHO, meal));
     if (rec && rec.kind === 'recipe' && recipe(rec.recipeId)) morph(b, () => openDayRecipe(b.dataset.day, meal, rec), recipeCard);
     else openDaySheet(b.dataset.day, meal);
   });
@@ -2323,7 +2296,6 @@
   if (linked) {
     weekOffset = linked.by;
     ui.tab = 'week';
-    if (linked.who) ui.who = linked.who;
     saveUi();
   }
   computeView();

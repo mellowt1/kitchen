@@ -177,10 +177,11 @@ test('shopping: recipes scaled by servings, combined per item, extras, ticks, ai
       { qty: 1, unit: '', item: 'Onion', aisle: 'produce' },
       { qty: 0.8, unit: 'kg', item: 'spinach', aisle: 'produce' },
     ] },
-    // the same pot in both plans counts once
+    // meals kept from the old second plan are not read
     'day:2026-W39:mon:paul:dinner': { kind: 'recipe', recipeId: 'norma', servings: 2 },
-    'day:2026-W39:mon:olivia:dinner': { kind: 'recipe', recipeId: 'norma', servings: 2 },
-    'day:2026-W39:tue:olivia:lunch': { kind: 'recipe', recipeId: 'curry', servings: 2 },
+    'day:2026-W39:mon:olivia:dinner': { kind: 'recipe', recipeId: 'norma', servings: 8 },
+    'day:2026-W39:thu:olivia:dinner': { kind: 'recipe', recipeId: 'curry', servings: 4 },
+    'day:2026-W39:tue:paul:lunch': { kind: 'recipe', recipeId: 'curry', servings: 2 },
     'day:2026-W39:wed:paul:dinner': { kind: 'text', text: 'Leftovers' },
     'day:2026-W40:mon:paul:dinner': { kind: 'recipe', recipeId: 'curry', servings: 4 },
     'extra:x1': { id: 'x1', week: '2026-W39', text: 'Bread flour', qty: '870 g', aisle: 'baking' },
@@ -203,17 +204,17 @@ test('shopping: recipes scaled by servings, combined per item, extras, ticks, ai
   assert.equal(s.toBuy, 2);
   assert.equal(L.shoppingList('2026-W41', byKey).total, 0);
   assert.equal(L.sumText([{ qty: 1, unit: 'tin' }, { qty: 2, unit: 'tins' }, { qty: 100, unit: 'g' }]), '3 tin + 100 g');
-  // the larger servings of the two wins; a different meal or a different day is its own pot
-  const more = Object.assign({}, byKey, { 'day:2026-W39:mon:olivia:dinner': { kind: 'recipe', recipeId: 'norma', servings: 4 } });
+  // more servings scale it; a different meal or a different day is its own pot
+  const more = Object.assign({}, byKey, { 'day:2026-W39:mon:paul:dinner': { kind: 'recipe', recipeId: 'norma', servings: 4 } });
   assert.equal(L.shoppingList('2026-W39', more).groups[0].lines.find((l) => l.name === 'Spinach').qty, '1.7 kg');
   const lunch = Object.assign({}, byKey, { 'day:2026-W39:mon:paul:lunch': { kind: 'recipe', recipeId: 'norma', servings: 2 } });
   assert.equal(L.shoppingList('2026-W39', lunch).groups[0].lines.find((l) => l.name === 'Spinach').qty, '1.7 kg');
   // an old shared day is not read any more (the page splits it first)
   assert.equal(L.shoppingList('2026-W39', { 'recipe:norma': byKey['recipe:norma'], 'day:2026-W39:mon': { kind: 'recipe', recipeId: 'norma' } }).total, 0);
-  assert.equal(L.mealId('2026-W39:mon', 'olivia', 'lunch'), '2026-W39:mon:olivia:lunch');
+  assert.equal(L.mealId('2026-W39:mon', 'paul', 'lunch'), '2026-W39:mon:paul:lunch');
   assert.equal(L.isOldDayId('2026-W39:mon'), true);
   assert.equal(L.isOldDayId('2026-W39:mon:paul:dinner'), false);
-  assert.equal(L.dateOfDayId('2026-W39:sat:olivia:dinner'), '2026-09-26');
+  assert.equal(L.dateOfDayId('2026-W39:sat:paul:dinner'), '2026-09-26');
 });
 
 test('shopping: buy or check, staples, no water, toppings per night, what it is for', () => {
@@ -234,9 +235,9 @@ test('shopping: buy or check, staples, no water, toppings per night, what it is 
     'day:2026-W42:mon:paul:dinner': { kind: 'recipe', recipeId: 'seco', servings: 2 },
     'day:2026-W42:tue:paul:dinner': { kind: 'recipe', recipeId: 'flamm', servings: 2 },
     'day:2026-W42:sat:paul:dinner': { kind: 'pizza', servings: 3 },
-    'day:2026-W42:sat:olivia:dinner': { kind: 'pizza', servings: 3 },
-    'day:2026-W42:sun:olivia:dinner': { kind: 'pizza', servings: 3 },
-    'day:2026-W42:wed:olivia:dinner': { kind: 'text', text: 'Leftovers' },
+    'day:2026-W42:fri:olivia:dinner': { kind: 'pizza', servings: 3 }, // the old second plan: not read
+    'day:2026-W42:sun:paul:dinner': { kind: 'pizza', servings: 3 },
+    'day:2026-W42:wed:paul:dinner': { kind: 'text', text: 'Leftovers' },
     'dough:dough': { night: '2026-10-18', toppings: {
       pizza: [{ qty: 125, unit: 'g', item: 'Mozzarella', aisle: 'dairy' }, { qty: null, unit: '', item: 'Basil', aisle: 'produce' }],
       flammkuchen: [{ qty: 200, unit: 'g', item: 'Crème fraîche', aisle: 'dairy' }, { qty: 150, unit: 'g', item: 'Bacon lardons', aisle: 'meat' }],
@@ -250,7 +251,7 @@ test('shopping: buy or check, staples, no water, toppings per night, what it is 
   assert.deepEqual(names(s.buy), ['Basil', 'Tomato', 'Crème fraîche', 'Mozzarella', 'Bacon lardons', 'Riblappen']);
   assert.deepEqual(names(s.check), ['All purpose flour', 'Black pepper', 'Ground cumin']);
   assert.deepEqual(s.staples.map((x) => x.name), ['Garlic']);
-  // two pizza nights (Sat in both plans, Sun; the dough's night is that Sunday): toppings twice
+  // two pizza nights (Sat, Sun; the dough's night is that Sunday): toppings twice
   const line = (n) => s.groups.flatMap((g) => g.lines).find((l) => l.name === n);
   assert.equal(line('Mozzarella').qty, '250 g');
   assert.equal(line('Mozzarella').on, true);
@@ -301,8 +302,8 @@ test('a dinner written as just "pizza" is a pizza night; "pizza at Anna\'s" is n
   for (const t of ['Pizza at Anna\'s', 'leftover pizza', 'pizza dough', '']) assert.equal(L.isPizzaText(t), false, t);
   const id = (d, who) => 'day:' + L.mealId('2026-W42:' + d, who, 'dinner');
   const byKey = {
-    [id('fri', 'olivia')]: { type: 'day', kind: 'text', text: 'pizza' },
-    [id('sat', 'olivia')]: { type: 'day', kind: 'text', text: 'Pizza at Anna\'s' },
+    [id('fri', 'paul')]: { type: 'day', kind: 'text', text: 'pizza' },
+    [id('sat', 'paul')]: { type: 'day', kind: 'text', text: 'Pizza at Anna\'s' },
   };
   assert.deepEqual(L.toppingNights('2026-W42', byKey), { pizza: 1, flammkuchen: 0 });
 });

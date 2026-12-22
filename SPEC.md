@@ -1,9 +1,9 @@
 # Kitchen: spec
 
-A shared kitchen app for Paul and Olivia: a week plan each (breakfast, lunch and dinner), recipes, one shopping list and Paul's pizza dough calculator. It replaces the "Kitchen Notebook" artifact, which needed a Claude login and lived inside claude.ai. Approved by Paul 23 Sept 2026.
+Paul's kitchen app: a week plan (breakfast, lunch and dinner), recipes, one shopping list and Paul's pizza dough calculator. It replaces the "Kitchen Notebook" artifact, which needed a Claude login and lived inside claude.ai. Approved by Paul 23 Sept 2026.
 
 ## Who and where
-- Paul and his girlfriend, both with the same rights. She has no Claude account and needs none.
+- Paul. Until 22 Dec 2026 his girlfriend used it too, with her own plan.
 - iPhone home screen first, and it also works in a laptop browser.
 - English.
 
@@ -43,12 +43,11 @@ The dough base comes from the old artifact: 62% water, 0.4% active dry yeast, 2.
 - The design is made on a Claude Design canvas, and Paul approves it before the build starts.
 
 ## Two plans (added 26 Sept 2026)
-- Week has a Paul / Olivia switch. Each has their own plan, with breakfast, lunch and dinner per day; dinners can differ. When they eat the same, they plan the same in both (the day sheet has "Same for Olivia" / "Same for Paul").
+- One plan, Paul's, with breakfast, lunch and dinner per day (22 Dec 2026; before that Olivia had her own, with a switch). Her saved meals stay on the Worker, unread.
 - Dinner always shows; breakfast and lunch show only once one is planned.
-- Shopping adds up both plans and every meal. The same recipe for the same meal in both plans is one pot, counted once at the larger servings.
-- A day record is one meal of one person: `<YYYY-Www>:<mon..sun>:<paul|olivia>:<breakfast|lunch|dinner>`. The page turns an old shared day into a dinner for each.
-- The Morning Screen shows Paul's dinner. A pizza night in either plan sets the mix day.
-- Olivia's link ends in `&p=olivia`, so her phone opens on her plan.
+- Shopping adds up every planned meal.
+- A day record is one meal of one person: `<YYYY-Www>:<mon..sun>:<paul|olivia>:<breakfast|lunch|dinner>`; only `paul` is read and written now. The page moves an old shared day into his dinner.
+- The Morning Screen shows Paul's dinner. A pizza night in the plan sets the mix day.
 - Design: option A on the canvas https://claude.ai/artifact/MsaTHvYmPWUNa87HBAe1kq
 
 ## Open

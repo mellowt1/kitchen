@@ -8,11 +8,11 @@ web
 
 ## Users
 
-Two people who share a kitchen and a home. The owner plans and cooks; the partner mostly writes her own dinners as short text ("pizza", "dinner with a friend"). The look is tuned to the owner's taste first. Both use it as an installed PWA on iPhone; the owner also opens it on a laptop.
+One person, the owner, who plans, shops and cooks for himself (since 22 Dec 2026; before that his partner had a plan here too). The look is tuned to his taste. He uses it as an installed PWA on iPhone and also opens it on a laptop.
 
 ## Product Purpose
 
-Plan the week's dinners for both people, cook from their own recipe book, and turn the plan into one shopping list. Success: the week gets planned in one sitting, and cooking from a recipe on the counter is easy to follow.
+Plan the week's dinners, cook from his own recipe book, and turn the plan into one shopping list. Success: the week gets planned in one sitting, and cooking from a recipe on the counter is easy to follow.
 
 ## Positioning
 

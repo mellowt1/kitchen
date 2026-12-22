@@ -144,12 +144,6 @@ a:hover { color: #1F4A27; }
 .banner { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 4px; background: var(--tomato-bg); color: var(--tomato-ink); font-size: 15px; line-height: 1.35; }
 .banner .ico { color: var(--tomato); }
 .banner b { font-weight: 800; font-stretch: var(--semi); text-transform: uppercase; letter-spacing: .03em; color: var(--tomato); }
-.seg.who { position: relative; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; }
-/* Whose plan: one white thumb that slides to the name. */
-.seg.who::before { content: ''; position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 4px); border-radius: 9px; background: var(--paper); box-shadow: 0 1px 2px rgba(20, 21, 24, .18); transition: transform var(--t-move) var(--ease); }
-.seg.who[data-on="olivia"]::before { transform: translateX(calc(100% + 2px)); }
-.seg.who button { position: relative; transition: color var(--t-move) var(--ease), scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease); }
-.seg.who button[aria-checked="true"] { background: none; box-shadow: none; }
 .seg .dot { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 999px; background: var(--tomato); vertical-align: middle; }
 .seg.meals { margin: 0; }
 
@@ -704,7 +698,6 @@ a:hover { color: #1F4A27; }
    * dims instead of giving; a strike, a number or a ticket that changed is simply there. */
   .ttl.draw, .tick, .tick2, .sticket, .alldone, .add:not([hidden]) { animation: none !important; }
   .fcard { transition: opacity var(--t-move) var(--ease); }
-  .seg.who::before { transition: none; }
   .sheet, .sheet-wrap:not([hidden]) .scrim, .cook:not([hidden]), .toast:not([hidden]) { animation: fade-in var(--t-sheet) var(--ease); }
   .sheet-wrap.closing .sheet, .sheet-wrap.closing .scrim, .cook.closing, .toast.closing { animation: fade-out var(--t-exit) var(--ease) forwards; }
   :where(button:not(.thumb)):not(:disabled):active { opacity: .6; }

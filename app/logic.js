@@ -203,9 +203,10 @@
 
   /* ---------- Whose plan, which meal (the Worker has the same keys) ---------- */
   // A day record is one meal of one person: '<YYYY-Www>:<mon..sun>:<person>:<meal>'.
-  // The old '<YYYY-Www>:<mon..sun>' was a dinner for both; the page turns it into two.
-  const PEOPLE = ['paul', 'olivia'];
-  const PERSON_NAME = { paul: 'Paul', olivia: 'Olivia' };
+  // The plan is Paul's alone since 22 Dec 2026. Meals saved before that under 'olivia' stay on the
+  // Worker and are not read; adding a name here counts them again.
+  // The old '<YYYY-Www>:<mon..sun>' was one shared dinner; the page moves it into the plan.
+  const PEOPLE = ['paul'];
   const MEALS = ['breakfast', 'lunch', 'dinner'];
   const MEAL_NAME = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner' };
   const mealId = (dayId, who, meal) => dayId + ':' + who + ':' + meal;
@@ -508,7 +509,7 @@
   // A dish as the list names it: "Seco de Pollo (Ecuadorian Chicken Stew)" -> "Seco de Pollo".
   const shortTitle = (t) => String(t || '').replace(/\s*\(.*?\)/g, '').trim() || String(t || '').trim();
 
-  // How many pizza and flammkuchen nights the week has, in either plan. A flammkuchen night is a
+  // How many pizza and flammkuchen nights the week has. A flammkuchen night is a
   // meal whose recipe or written text says Flammkuchen; the dough's pizza night counts too.
   function toppingNights(week, byKey) {
     const at = { pizza: new Set(), flammkuchen: new Set() };
@@ -550,8 +551,7 @@
    * Buy is what goes bad (vegetables, meat, dairy...) and every item added by hand; Check is
    * what keeps (rice, tins, spices, sauces), to look for at home first. A staple is in the house
    * as a rule and only listed by name. Water never shows. */
-  // Every planned recipe of the week, both plans, every meal. The same recipe for the same
-  // meal in both plans is one pot, cooked once, at the larger of the two servings.
+  // Every planned recipe of the week, every meal.
   function plannedRecipes(week, byKey) {
     const out = [];
     for (const d of weekDays(week)) {
@@ -627,7 +627,7 @@
     const check = section((l) => !l.extraId && PANTRY.includes(l.aisle));
     for (const g of buy) for (const l of g.lines) { total++; if (!l.on) { left++; toBuy++; } }
     for (const g of check) for (const l of g.lines) { total++; if (!l.on) { left++; if (l.need) toBuy++; } }
-    // Days with a dinner planned, in either plan.
+    // Days with a dinner planned.
     const dinners = weekDays(week).filter((d) => PEOPLE.some((p) => byKey['day:' + mealId(d.id, p, 'dinner')])).length;
     return { groups: buy.concat(check), buy, check, staples, left, total, toBuy, dishes, dinners };
   }
@@ -712,7 +712,7 @@
     stepParts,
     AISLES, AISLE_KEYS, AISLE_NAME, guessAisle, cleanLine, titleCase,
     WEEKDAYS, DAY_NAMES, MONTHS, localDate, addDays, daysBetween, isoWeek, weekStart, weekDays, dayName, dayMonth, longDate, weekRange, dateOfDayId, dayIdOf, linkWeekOffset,
-    PEOPLE, PERSON_NAME, MEALS, MEAL_NAME, mealId, isOldDayId, plannedRecipes,
+    PEOPLE, MEALS, MEAL_NAME, mealId, isOldDayId, plannedRecipes,
     TF, BASE, GF, RES, DOUGH_DEFAULT, TWEAK_STEP, TWEAK_RANGE, doughCalc, grams, ballGrams, pctText, STEPS_NY, STEPS_GF, bakeNote,
     MIX_DAYS, mixDate, pizzaPlan, mixDueToday,
     parseQty, qtyOk, recipeProblem, normUnit, amountText, ingredientGroups, scale, itemKey, itemName, sumText, shoppingList,
