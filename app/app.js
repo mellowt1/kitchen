@@ -1177,7 +1177,8 @@
   }
   const PLAY = kitSvg('play', 12);
   function stepHtml(r, s, i, factor, at) {
-    return `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}"><span class="n">${i + 1}</span><span>${partsHtml(r, s, i, factor)}</span></li>`;
+    // A step is pressed like a button (tap, Enter or Space); the one you are on is the current step.
+    return `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}" role="button" tabindex="0"${i === at ? ' aria-current="step"' : ''}><span class="n">${i + 1}</span><span>${partsHtml(r, s, i, factor)}</span></li>`;
   }
   function partsHtml(r, s, i, factor) {
     return L.stepParts(r, i, factor).map((p, j) => {
@@ -1342,12 +1343,7 @@
       return;
     }
     const step = e.target.closest('[data-step]');
-    if (step) {
-      const i = Number(step.dataset.step);
-      stepAt.set(r.id, stepAt.get(r.id) === i ? -1 : i);
-      renderRecipeView(r);
-      return;
-    }
+    if (step) { markStep(r, Number(step.dataset.step), false); return; }
     if (e.target.closest('[data-cook]')) { openCook(r, openServings || r.servings); return; }
     if (e.target.closest('[data-planit]')) { openPlanSheet(r.id, openServings); return; }
     if (e.target.closest('[data-edit]')) { openForm(r.id); return; }
@@ -1356,11 +1352,23 @@
     if (e.target.closest('[data-delyes]')) deleteRecipe(r);
   }
 
+  // Mark a step as the one you are on (again: unmark it). From the keyboard, focus stays on it.
+  function markStep(r, i, refocus) {
+    stepAt.set(r.id, stepAt.get(r.id) === i ? -1 : i);
+    renderRecipeView(r);
+    if (refocus) {
+      const li = $('recipeView').querySelector(`li[data-step="${i}"]`);
+      if (li) li.focus({ preventScroll: true });
+    }
+  }
+
   function deleteRecipe(r) {
     // Days it is planned on keep its name as text, so the week still reads right.
     const ops = [];
+    const prevDays = []; // as they were, for Undo
     for (const d of Object.values(db)) {
       if (d.type === 'day' && d.kind === 'recipe' && d.recipeId === r.id) {
+        prevDays.push(d);
         ops.push(upsertOp('day', { id: d.id, kind: 'text', recipeId: null, text: r.title.slice(0, 200), servings: d.servings || null }));
       }
     }
@@ -1369,7 +1377,8 @@
     confirmDelete = false;
     enqueue(ops);
     recipeScreen('home');
-    toast(`Deleted ${r.title}.`);
+    // Undo puts the recipe and its days back with fresh stamps, which beat the delete on the Worker.
+    toast(`Deleted ${r.title}.`, () => enqueue([upsertOp('recipe', r), ...prevDays.map((d) => upsertOp('day', d))]));
   }
 
   /* ---------- Recipe form ---------- */
@@ -1403,6 +1412,7 @@
     return row;
   }
 
+  let formWas = ''; // the form as it opened (formSnap), to tell an edited Cancel from a plain one
   // refusedOp: a recipe the Worker refused, opened again with everything that was typed.
   function openForm(id, refusedOp) {
     editing = id || null;
@@ -1430,6 +1440,7 @@
     recipeScreen('form');
     if (draft) formError(refusedWhy(draft));
     if (!r) $('fTitle').focus({ preventScroll: true });
+    formWas = JSON.stringify(formSnap());
   }
 
   function closeForm() {
@@ -1438,6 +1449,44 @@
     draft = null; // still in the list behind the pill
     if (back && recipe(back)) showRecipe(back);
     else { openRecipe = null; recipeScreen('home'); }
+  }
+
+  // Everything in the form as typed, row by row, so a Cancel can be undone.
+  function formSnap() {
+    const rows = [...$('fIngredients').children].map((row) => (row.classList.contains('ing-sec')
+      ? { sec: row.querySelector('.s-name').value }
+      : { qty: row.querySelector('.i-qty').value, unit: row.querySelector('.i-unit').value, item: row.querySelector('.i-item').value,
+        aisle: row.querySelector('.i-aisle').value, manual: !!row.dataset.manual }));
+    return { title: $('fTitle').value, servings: $('fServings').value, time: $('fTime').value, veg: $('fVeg').checked,
+      steps: $('fSteps').value, notes: $('fNotes').value, rows };
+  }
+  function fillForm(s) {
+    $('fTitle').value = s.title;
+    $('fServings').value = s.servings;
+    $('fTime').value = s.time;
+    $('fVeg').checked = s.veg;
+    $('fSteps').value = s.steps;
+    $('fNotes').value = s.notes;
+    $('fIngredients').innerHTML = '';
+    for (const x of s.rows) {
+      if ('sec' in x) { secRow(x.sec); continue; }
+      const row = ingRow(null);
+      row.querySelector('.i-qty').value = x.qty;
+      row.querySelector('.i-unit').value = x.unit;
+      row.querySelector('.i-item').value = x.item;
+      row.querySelector('.i-aisle').value = x.aisle;
+      if (x.manual) row.dataset.manual = '1';
+    }
+  }
+
+  // Cancel: an edited form goes with an Undo that opens it again as it was left.
+  function cancelForm() {
+    const snap = formSnap();
+    const changed = JSON.stringify(snap) !== formWas;
+    const id = editing;
+    const was = draft;
+    closeForm();
+    if (changed) toast('Discarded.', () => { openForm(id, was); fillForm(snap); });
   }
 
   function formError(msg, focusEl) {
@@ -2190,8 +2239,15 @@
     if (b && e.detail === 0) jumpTo(b.dataset.letter, true);
   });
   $('recipeView').addEventListener('click', recipeViewAction);
+  // Enter or Space on a step (not on a timer inside it, which is its own button).
+  $('recipeView').addEventListener('keydown', (e) => {
+    if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('li[data-step]')) return;
+    e.preventDefault();
+    const r = recipe(openRecipe);
+    if (r) markStep(r, Number(e.target.dataset.step), true);
+  });
   $('newRecipe').addEventListener('click', () => openForm(null));
-  $('cancelForm').addEventListener('click', closeForm);
+  $('cancelForm').addEventListener('click', cancelForm);
   $('recipeForm').addEventListener('submit', saveForm);
   // The empty ingredient rows at the end of the form (a new recipe starts with three).
   function emptyTail() {

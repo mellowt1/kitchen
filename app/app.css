@@ -433,7 +433,9 @@ a:hover { color: #1F4A27; }
 .ings-tap .q { transition: color var(--t-move) var(--ease); }
 .ings-tap button[aria-pressed="true"] .q { color: var(--muted2); }
 .steps-tap { gap: 4px; }
-.steps-tap li { margin: 0 -10px 0 -8px; padding: 10px 10px 10px 8px; border-radius: 6px; cursor: pointer; transition: background var(--t-move) var(--ease), box-shadow var(--t-move) var(--ease), opacity var(--t-move) var(--ease); }
+.steps-tap li { margin: 0 -10px 0 -8px; padding: 10px 10px 10px 8px; border-radius: 6px; cursor: pointer; transition: background var(--t-move) var(--ease), box-shadow var(--t-move) var(--ease), opacity var(--t-move) var(--ease), scale var(--t-press) var(--ease); }
+/* A step gives a little when pressed, like a button; not when the press is on its timer. */
+.steps-tap li:active:not(:has(.tmr:active)) { scale: var(--press); }
 .steps-tap li.at { background: var(--ground); box-shadow: inset 3px 0 0 var(--tomato); }
 /* Steps already done: small grey, their amounts off the red wash. A timer keeps its own colours. */
 .steps-tap li.past, .steps-tap li.past .n { color: var(--muted2); }
@@ -706,6 +708,7 @@ a:hover { color: #1F4A27; }
   .sheet, .sheet-wrap:not([hidden]) .scrim, .cook:not([hidden]), .toast:not([hidden]) { animation: fade-in var(--t-sheet) var(--ease); }
   .sheet-wrap.closing .sheet, .sheet-wrap.closing .scrim, .cook.closing, .toast.closing { animation: fade-out var(--t-exit) var(--ease) forwards; }
   :where(button:not(.thumb)):not(:disabled):active { opacity: .6; }
+  .steps-tap li:active:not(:has(.tmr:active)) { opacity: .6; }
 }
 @media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
   /* The laptop's sheet is a card in the middle: it comes up from 98% and goes back. */
