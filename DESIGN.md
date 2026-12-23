@@ -44,8 +44,9 @@ Familjen Grotesk, self-hosted (`app/fonts/`, OFL). 1rem is 17 px and follows the
 ## Cooking: messy hands, steam, half your attention
 
 - Readable at arm's length: the step is 23 to 36 px, a running timer 34 px, ink on yolk or white on aubergine.
+- The step text comes first and is never cut off; the plate takes the room that is left, and goes when there is too little.
 - Next is the whole foot of the screen. A second tap within half a second is ignored, so a drop or a double tap never skips a step.
-- Timers sit above Next on every step and never scroll away. Each one names its step and leads back to it. When it rings, a tap anywhere on it stops it.
+- Timers sit above Next on every step and never scroll away. Each one names its step and leads back to it; two or more sit side by side. When it rings, a tap anywhere on it stops it.
 - Ingredients open over the step and close back onto it.
 - Every slip has a way back: a stopped timer, a stopped cook and Done all have Undo.
 - Status is always in words too ("Time is up", "Written for 1", "Offline"), never only in colour. The screen stays awake.

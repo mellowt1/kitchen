@@ -608,7 +608,8 @@
       el.classList.toggle('on', el.classList.contains('halo') ? when === at && at < last : when <= at);
     }
     const text = at ? r.steps[at - 1] : '';
-    $('cookText').className = 'cook-text ' + (!at ? 'cook-list' : text.length > 170 ? 'step-long' : text.length > 95 ? 'step-mid' : 'step-big');
+    $('cookText').className = 'cook-text ' + (at ? '' : 'cook-list');
+    stepSize = text.length > 170 ? 2 : text.length > 95 ? 1 : 0;
     $('cookText').innerHTML = at ? `<p>${partsHtml(r, at - 1, factor)}</p>` : ingsHtml(r, factor) || '<p>No ingredients written down.</p>';
     $('cookNow').scrollTop = 0;
     $('cookNext').querySelector('b').textContent = at === last ? 'Done' : at ? 'Next' : 'Start';
@@ -617,6 +618,18 @@
     drawnClocks = '';
     paintClocks();
   }
+  // As large as fits: a step is never cut off, also on a small phone with timers running.
+  const STEP_SIZES = ['step-big', 'step-mid', 'step-long', 'step-tight'];
+  let stepSize = 0;
+  function fitStep() {
+    if (!cooking || !cooking.step) return;
+    const box = $('cookNow');
+    for (let i = stepSize; i < STEP_SIZES.length; i++) {
+      $('cookText').className = 'cook-text ' + STEP_SIZES[i];
+      if (box.scrollHeight <= box.clientHeight) return;
+    }
+  }
+  window.addEventListener('resize', () => { if (!$('cook').hidden) fitStep(); });
   // The times this step names, each a timer to start, then the ones running, from any step.
   let drawnClocks = '';
   function paintClocks() {
@@ -630,11 +643,13 @@
       + cooking.ends.map((e) => {
         const step = parseInt(e.key, 10);
         const left = leftOf(e);
-        return `<div class="clock run${left ? '' : ' up'}"><button type="button" class="clock-go" ${left ? `data-goto="${step}"` : `data-stop="${e.key}"`}><span>Step ${step}${left ? ', ' + esc(e.label) : ''}</span><b>${left ? clock(left) : 'Time is up'}</b></button><button type="button" class="icon" data-stop="${e.key}" aria-label="Stop the timer of step ${step}">${kitSvg('close', 24)}</button></div>`;
+        return `<div class="clock run${left ? '' : ' up'}"><button type="button" class="clock-go" ${left ? `data-goto="${step}"` : `data-stop="${e.key}"`}><span>Step ${step}${left ? `<i>, ${esc(e.label)}</i>` : ''}</span><b>${left ? clock(left) : 'Time is up'}</b></button><button type="button" class="icon" data-stop="${e.key}" aria-label="Stop the timer of step ${step}">${kitSvg('close', 24)}</button></div>`;
       }).join('');
     if (html === drawnClocks) return;
     drawnClocks = html;
+    const rows = $('cookClocks').childElementCount;
     $('cookClocks').innerHTML = html;
+    if ($('cookClocks').childElementCount !== rows || !/step-/.test($('cookText').className)) fitStep();
   }
   // A drop of water or a double tap must not skip a step: a second tap right after is ignored.
   let steppedAt = 0;
