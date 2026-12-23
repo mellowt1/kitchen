@@ -20,7 +20,7 @@ Keep your own copy of the link and QR in a `my-link.local.txt` / `.png` next to 
 
 ## The two tabs
 
-* **Recipes**: pictures in groups, one group open: Most cooked, Up to 30 min, Up to an hour, Longer, Start a day ahead, No time written, A to Z. Or type a dish or an ingredient. On a recipe the servings stepper scales the amounts, and Cook goes through it one step at a time with timers. + adds a recipe by hand, Edit changes one.
+* **Recipes**: pictures in groups, one group open: Most cooked, Up to 30 min, Up to an hour, Longer, Start a day ahead, Vegetarian, No time written, A to Z. Or type a dish or ingredients (small typos are fine). On a recipe the servings stepper scales the amounts, and Cook goes through it one step at a time with timers. + adds a recipe by hand, Edit changes one.
 * **Dough**: size, pizzas, thin, regular or thick, gluten free; grams with baker's percentages (tap a percentage to change it). Pick the pizza night and it says when to mix.
 
 The week plan and the shopping list went out on 23 December 2026. What was saved in them stays on the Worker, unread.

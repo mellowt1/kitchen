@@ -41,6 +41,15 @@ Familjen Grotesk, self-hosted (`app/fonts/`, OFL). 1rem is 17 px and follows the
 - Without a photo the plate is drawn: one piece per ingredient, sized by weight, coloured by what it is (`--f-*`). Water, salt, pepper and oil are left out.
 - While cooking the plate fills: a piece appears at the step that uses it, with an aubergine line around what this step adds. The last step shows the whole photo.
 
+## Cooking: messy hands, steam, half your attention
+
+- Readable at arm's length: the step is 23 to 36 px, a running timer 34 px, ink on yolk or white on aubergine.
+- Next is the whole foot of the screen. A second tap within half a second is ignored, so a drop or a double tap never skips a step.
+- Timers sit above Next on every step and never scroll away. Each one names its step and leads back to it. When it rings, a tap anywhere on it stops it.
+- Ingredients open over the step and close back onto it.
+- Every slip has a way back: a stopped timer, a stopped cook and Done all have Undo.
+- Status is always in words too ("Time is up", "Written for 1", "Offline"), never only in colour. The screen stays awake.
+
 ## Motion
 
 150 to 350 ms, ease-out, no overshoot, nothing loops. Strips slide when another group opens; pieces fade in; sheets and messages fade. With Reduce Motion everything is instant.

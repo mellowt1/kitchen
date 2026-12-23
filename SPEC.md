@@ -3,7 +3,7 @@
 A recipe book with cooking steps and Paul's pizza dough calculator. Until 23 Dec 2026 it was also a week planner with a shopping list; both were taken out because he had stopped using them.
 
 ## It must
-1. **Find a dish fast:** by picture in groups (Most cooked, Up to 30 min, Up to an hour, Longer, Start a day ahead, No time written, A to Z), or by typing a dish or an ingredient.
+1. **Find a dish fast:** by picture in groups (Most cooked, Up to 30 min, Up to an hour, Longer, Start a day ahead, Vegetarian, No time written, A to Z), or by typing: every word has to match a title or an ingredient, accents do not matter, and with no match the closest names show.
 2. **Cook one step at a time:** large text, amounts written in the step that uses them, timers, and the step you were at when you come back.
 3. **Make NY pizza dough right:** grams with baker's percentages, and when to mix.
 
@@ -15,7 +15,7 @@ A recipe book with cooking steps and Paul's pizza dough calculator. Until 23 Dec
 ## Recipes
 - A recipe has a title (stored in Title Case), servings, time, ingredients (amount, unit, item, and an optional section such as "For the marinade"), steps and notes. The aisle is still stored with an ingredient, guessed from its name, because the Worker expects one.
 - The time shown counts waiting: "20 min" with "freeze 30 minutes" in the steps shows 50 min. Overnight steps make it "a day ahead".
-- Servings scale every amount and are remembered per recipe on the phone. Tap an ingredient to cross it off, tap a step to mark where you are.
+- Servings scale every amount and are remembered per recipe on the phone. When they differ from the recipe it says so, with a way back. Tick an ingredient off, tap a step to mark where you are.
 - Delete and a cancelled form have Undo.
 
 ## Cooking

@@ -533,8 +533,51 @@
     return extra >= 300 ? { min: base, ahead: true } : { min: base + extra, ahead: false };
   }
 
+  /* ---------- Finding a recipe ---------- */
+  const plain = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  // Letters to change, add, drop or swap to get from a to b; stops counting past max.
+  function typos(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let before = null;
+    let row = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const next = [i];
+      for (let j = 1; j <= b.length; j++) {
+        next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], before[j - 2] + 1);
+      }
+      before = row;
+      row = next;
+    }
+    return row[b.length];
+  }
+  // Every word typed has to be in the title or the ingredients (or be "vegetarian"). Titles first.
+  // With no match at all, words that are a letter or two off count too: { list, close: true }.
+  function findRecipes(query, all) {
+    const words = plain(query).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const search = (has) => {
+      const hits = [];
+      for (const r of all) {
+        const title = plain(r.title);
+        const items = r.ingredients.map((g) => plain(g.item)).join(' ');
+        let rank = 0;
+        for (const w of words) {
+          if (has(title, w)) continue;
+          if (has(items, w) || (r.veg && w.length > 2 && 'vegetarian'.startsWith(w))) rank++;
+          else { rank = -1; break; }
+        }
+        if (rank >= 0) hits.push([rank, r]);
+      }
+      return hits.sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+    };
+    const list = search((text, w) => text.includes(w));
+    if (list.length || !words.some((w) => w.length > 3)) return { list, close: false };
+    const near = search((text, w) => text.includes(w) || (w.length > 3 && text.split(/[^\p{L}\p{N}]+/u).some((t) => typos(w, t, w.length > 7 ? 2 : 1) <= (w.length > 7 ? 2 : 1))));
+    return { list: near, close: true };
+  }
+
   const api = {
-    minutesOf, needs, stepParts, shortTitle,
+    minutesOf, needs, findRecipes, stepParts, shortTitle,
     AISLES, AISLE_KEYS, guessAisle, cleanLine, titleCase,
     localDate, addDays, isoWeek, dayName, longDate, dateOfDayId, dayIdOf, PEOPLE, mealId, isOldDayId,
     DOUGH_DEFAULT, TWEAK_STEP, TWEAK_RANGE, doughCalc, grams, ballGrams, pctText, STEPS_NY, STEPS_GF, bakeNote, mixDate, pizzaPlan,

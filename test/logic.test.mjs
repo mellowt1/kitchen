@@ -314,6 +314,21 @@ test('time: waiting counts, and what starts the day before says so', () => {
   assert.deepEqual(need('25 min', 'Refrigerate for up to 3 days.'), { min: 25, ahead: false });
 });
 
+test('search: every word, accents and small typos, titles first', () => {
+  const r = (title, items, veg = false) => ({ title, veg, ingredients: items.map((item) => ({ item })) });
+  const all = [r('Rice Pudding', ['rice', 'milk'], true), r('Seco de Pollo', ['chicken thighs', 'cooked rice']), r('Flammkuchen', ['crème fraîche', 'onion']), r('Oyakodon', ['chicken', 'eggs', 'rice'])];
+  const find = (q) => { const f = L.findRecipes(q, all); return [f.list.map((x) => x.title), f.close]; };
+  assert.deepEqual(find('rice'), [['Rice Pudding', 'Seco de Pollo', 'Oyakodon'], false]);
+  assert.deepEqual(find('chicken egg'), [['Oyakodon'], false]);
+  assert.deepEqual(find('creme fraiche'), [['Flammkuchen'], false]);
+  assert.deepEqual(find('vegetarian'), [['Rice Pudding'], false]);
+  assert.deepEqual(find('oyakadon'), [['Oyakodon'], true]);
+  assert.deepEqual(find('chikcen'), [['Seco de Pollo', 'Oyakodon'], true]); // two letters swapped
+  assert.deepEqual(find('flamkuchen'), [['Flammkuchen'], true]);
+  assert.deepEqual(find('zzz'), [[], false]);
+  assert.deepEqual(find('lobster'), [[], true]);
+});
+
 test('short names drop what is between brackets', () => {
   assert.equal(L.shortTitle('Pollo Sudado (Ecuadorian Braised Chicken)'), 'Pollo Sudado');
   assert.equal(L.shortTitle('(Untitled)'), '(Untitled)');

@@ -234,6 +234,7 @@
       'clock': '<circle cx="12" cy="12" r="8.25"/><path d="M12 7.5V12l3 2"/>',
       'close': '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
       'chev-left': '<path d="M15 5.5L8.5 12l6.5 6.5"/>',
+      'check': '<path d="M5 11.5l4.5 4.5L19 6.5"/>',
     // kit:end
   };
   const kitSvg = (name, size, cls = 'ico') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${KIT[name]}</svg>`;
@@ -311,6 +312,7 @@
       ['Up to an hour', where((m) => m > 30 && m <= 60)],
       ['Longer', where((m) => m > 60 && m < Infinity)],
       ['Start a day ahead', where((m) => m === Infinity)],
+      ['Vegetarian', all.filter((r) => r.veg)],
       ['No time written', where((m) => m < 0)],
       ['A to Z', all],
     ].filter(([, list]) => list.length);
@@ -339,9 +341,8 @@
     if (!all.length) {
       drawList(`<p class="none">${notYet() ? esc(waitNote()) : 'No recipes yet. Tap + to add one.'}</p>`);
     } else if (q) {
-      const has = (s) => s.toLowerCase().includes(q);
-      const hits = all.filter((r) => has(r.title)).concat(all.filter((r) => !has(r.title) && r.ingredients.some((g) => has(g.item))));
-      drawList(hits.length ? `<ul class="strips">${hits.map(stripHtml).join('')}</ul>` : `<p class="none">No recipe with “${esc(q)}”.</p>`);
+      const { list, close } = L.findRecipes(q, all);
+      drawList((close || !list.length ? `<p class="none">No recipe with “${esc(q)}”.${list.length ? ' Closest:' : ''}</p>` : '') + (list.length ? `<ul class="strips">${list.map(stripHtml).join('')}</ul>` : ''));
     } else {
       const groups = groupsOf(all);
       const at = groups.some(([n]) => n === ui.group) ? ui.group : groups[0][0];
@@ -388,7 +389,7 @@
     return L.ingredientGroups(r.ingredients).map((sec) => (sec.group ? `<h3>${esc(sec.group)}</h3>` : '')
       + '<ul class="ings">' + sec.items.map((g) => {
         const k = r.ingredients.indexOf(g);
-        return `<li><button type="button" data-ing="${k}" aria-pressed="${out.has(k)}"><span>${esc(g.item)}</span><b>${esc(L.amountText(L.scale(g.qty, factor), g.unit))}</b></button></li>`;
+        return `<li><button type="button" data-ing="${k}" aria-pressed="${out.has(k)}"><i class="box">${kitSvg('check', 20)}</i><span>${esc(g.item)}</span><b>${esc(L.amountText(L.scale(g.qty, factor), g.unit))}</b></button></li>`;
       }).join('') + '</ul>').join('');
   }
   function tapIngredient(r, b) {
@@ -416,7 +417,7 @@
       + `<div class="half"><h1 style="${fit(name)}">${esc(name)}</h1><p class="when">${esc([timeText(r), r.veg ? 'vegetarian' : ''].filter(Boolean).join(', '))}</p></div>`
       + `<div class="acts">${r.steps.length ? `<button type="button" class="btn" data-cook>${going ? 'Continue' : 'Cook'}</button>` : ''}<button type="button" class="btn btn-soft" data-edit>Edit</button></div></header>`
       + '<div class="two">'
-      + (r.ingredients.length ? `<section class="part"><div class="part-head"><h2>Ingredients</h2>${stepperHtml(n, ['serving', 'servings'], 'data-rsrv')}</div>${ingsHtml(r, factor)}</section>` : '')
+      + (r.ingredients.length ? `<section class="part"><div class="part-head"><h2>Ingredients</h2>${stepperHtml(n, ['serving', 'servings'], 'data-rsrv')}</div>${n === r.servings ? '' : `<p class="scaled">Written for ${r.servings}. <button type="button" class="link" data-rback>Back to ${r.servings}</button></p>`}${ingsHtml(r, factor)}</section>` : '')
       // A step is pressed like a button (tap, Enter or Space); the one you are on is the current step.
       + (r.steps.length ? `<section class="part"><div class="part-head"><h2>Steps</h2></div><ol class="steps">${r.steps.map((s, i) => `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}" role="button" tabindex="0"${i === at ? ' aria-current="step"' : ''}><span class="n">${i + 1}</span><span>${partsHtml(r, i, factor)}</span></li>`).join('')}</ol></section>` : '')
       + '</div>'
@@ -447,6 +448,7 @@
     if (on('[data-back]')) { openRecipe = null; recipeScreen('home'); return; }
     const s = on('[data-rsrv]');
     if (s) { setServings(r, servingsOf(r) + Number(s.dataset.rsrv)); renderRecipeView(r); refocus(`[data-rsrv="${s.dataset.rsrv}"]`); return; }
+    if (on('[data-rback]')) { setServings(r, r.servings); renderRecipeView(r); refocus('[data-rsrv="1"]'); return; }
     if (on('[data-ing]')) { tapIngredient(r, on('[data-ing]')); return; }
     if (on('[data-step]')) { markStep(r, Number(on('[data-step]').dataset.step), false); return; }
     if (on('[data-cook]')) { openCook(r); return; }
@@ -596,7 +598,8 @@
     const factor = servingsOf(r) / r.servings;
     const last = r.steps.length;
     const at = Math.min(cooking.step, last);
-    $('cookTitle').textContent = L.shortTitle(r.title) + (at ? `, step ${at} of ${last}` : ', get ready');
+    $('cookTitle').textContent = at ? `Step ${at} of ${last}` : `${L.shortTitle(r.title)} for ${servingsOf(r)}`;
+    $('cookIngs').hidden = !at || !r.ingredients.length;
     $('cookPrev').hidden = !at;
     $('cookPrevText').textContent = at > 1 ? partsText(r, at - 2, factor) : 'Ingredients';
     $('cookPlate').hidden = !at;
@@ -622,11 +625,23 @@
     if (!r) return;
     const at = cooking.step;
     const mine = at ? L.stepParts(r, at - 1, 1).map((p, j) => ({ key: at + ':' + j, label: p.timer, secs: p.secs })).filter((t) => t.label && !cooking.ends.some((e) => e.key === t.key)) : [];
+    // A running one names its step and leads back to it. Once it rings, anywhere on it stops it.
     const html = mine.map((t) => `<button type="button" class="clock" data-start="${t.key}" data-secs="${t.secs}" data-label="${esc(t.label)}">${kitSvg('clock', 24)}Start ${esc(t.label)}</button>`).join('')
-      + cooking.ends.map((e) => `<button type="button" class="clock run${leftOf(e) ? '' : ' up'}" data-stop="${e.key}" aria-label="Stop the ${esc(e.label)} timer">${kitSvg('clock', 24)}${leftOf(e) ? clock(leftOf(e)) : 'Time is up'}${kitSvg('close', 20)}</button>`).join('');
+      + cooking.ends.map((e) => {
+        const step = parseInt(e.key, 10);
+        const left = leftOf(e);
+        return `<div class="clock run${left ? '' : ' up'}"><button type="button" class="clock-go" ${left ? `data-goto="${step}"` : `data-stop="${e.key}"`}><span>Step ${step}${left ? ', ' + esc(e.label) : ''}</span><b>${left ? clock(left) : 'Time is up'}</b></button><button type="button" class="icon" data-stop="${e.key}" aria-label="Stop the timer of step ${step}">${kitSvg('close', 24)}</button></div>`;
+      }).join('');
     if (html === drawnClocks) return;
     drawnClocks = html;
     $('cookClocks').innerHTML = html;
+  }
+  // A drop of water or a double tap must not skip a step: a second tap right after is ignored.
+  let steppedAt = 0;
+  function tapStep(by) {
+    if (Date.now() - steppedAt < 500) return;
+    steppedAt = Date.now();
+    cookStep(by);
   }
   function cookStep(by) {
     const r = cooking && recipe(cooking.id);
@@ -640,14 +655,15 @@
   function doneCooking(r) {
     const day = L.mealId(L.dayIdOf(today()), WHO, 'dinner');
     const was = dayRec(day);
+    const cook = cooking; // Undo brings back the step and its timers too
     setCooking(null);
     closeCook();
-    if (was && was.recipeId !== r.id) return;
+    if (was && was.recipeId !== r.id) { toast('Done.', () => { setCooking(cook); openCook(r); }); return; }
     const tickId = day.slice(0, day.indexOf(':')) + '|c:' + day.slice(day.indexOf(':') + 1);
     const ops = [upsertOp('tick', { id: tickId, on: true })];
     if (!was) ops.push(upsertOp('day', { id: day, kind: 'recipe', recipeId: r.id, text: '', servings: servingsOf(r) }));
     enqueue(ops);
-    toast('Marked as cooked.', () => enqueue([deleteOp('tick', tickId), ...(was ? [] : [deleteOp('day', day)])]));
+    toast('Marked as cooked.', () => { enqueue([deleteOp('tick', tickId), ...(was ? [] : [deleteOp('day', day)])]); setCooking(cook); openCook(r); });
   }
 
   /* ---------- Recipe form ---------- */
@@ -1245,13 +1261,14 @@
   });
   $('sheet').addEventListener('click', (e) => {
     if (e.target.closest('[data-close]')) { closeSheet(); return; }
-    if (sheet) refusedSheetAction(e);
+    if (e.target.closest('[data-ing]')) { tapIngredient(recipe(cooking.id), e.target.closest('[data-ing]')); return; }
+    if (sheet && sheet.kind === 'refused') refusedSheetAction(e);
   });
   document.addEventListener('keydown', (e) => {
-    if (!$('cook').hidden) {
+    if (!$('cook').hidden && !sheet) {
       if (e.key === 'Escape') { e.preventDefault(); closeCook(); }
-      if (e.key === 'ArrowRight') cookStep(1);
-      if (e.key === 'ArrowLeft') cookStep(-1);
+      if (e.key === 'ArrowRight' && !e.repeat) cookStep(1);
+      if (e.key === 'ArrowLeft' && !e.repeat) cookStep(-1);
       return;
     }
     if (e.key === 'Escape' && sheet) { e.preventDefault(); closeSheet(); }
@@ -1259,8 +1276,14 @@
   $('cook').addEventListener('click', (e) => {
     const on = (sel) => e.target.closest(sel);
     if (on('[data-cookx]')) { closeCook(); return; }
-    if (on('#cookNext')) { cookStep(1); return; }
-    if (on('#cookPrev')) { cookStep(-1); return; }
+    if (on('#cookNext')) { tapStep(1); return; }
+    if (on('#cookPrev')) { tapStep(-1); return; }
+    if (on('#cookIngs')) {
+      const r = recipe(cooking.id);
+      openSheet({ kind: 'ingredients' }, sheetHead(`Ingredients for ${servingsOf(r)}`) + ingsHtml(r, servingsOf(r) / r.servings));
+      return;
+    }
+    if (on('[data-goto]')) { cookStep(Number(on('[data-goto]').dataset.goto) - cooking.step); return; }
     if (on('[data-ing]')) { tapIngredient(recipe(cooking.id), on('[data-ing]')); return; }
     const go = on('[data-start]');
     if (go) {
@@ -1269,7 +1292,13 @@
       setCooking(Object.assign({}, cooking, { ends: cooking.ends.concat([{ key: d.start, label: d.label, at: Date.now() + Number(d.secs) * 1000 }]) }));
     }
     const stop = on('[data-stop]');
-    if (stop) { setCooking(Object.assign({}, cooking, { ends: cooking.ends.filter((x) => x.key !== stop.dataset.stop) })); paintClocks(); }
+    if (stop) {
+      const was = cooking.ends.find((x) => x.key === stop.dataset.stop);
+      setCooking(Object.assign({}, cooking, { ends: cooking.ends.filter((x) => x !== was) }));
+      paintClocks();
+      // Stopped while it ran: perhaps a slip.
+      if (was && leftOf(was)) toast('Timer stopped.', () => { if (cooking) { setCooking(Object.assign({}, cooking, { ends: cooking.ends.concat([was]) })); paintClocks(); } });
+    }
   });
   $('goingOpen').addEventListener('click', () => {
     const r = cooking && recipe(cooking.id);
