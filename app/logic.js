@@ -5,7 +5,7 @@
  *   pizza      when to mix for a pizza night
  *   weeks      ISO weeks, Monday first, like the Worker
  *   amounts    parse, scale and print ingredient amounts
- *   shopping   the week's list: planned recipes scaled by servings, combined per item, plus extras
+ *   time       how long a recipe really needs, waiting included
  *   aisles     the shop's order and a guess from the item's name
  */
 (function (root) {
@@ -165,24 +165,9 @@
     const mon1 = jan4.getTime() - ((jan4.getUTCDay() + 6) % 7) * DAY_MS;
     return new Date(mon1 + (+m[2] - 1) * 7 * DAY_MS).toISOString().slice(0, 10);
   }
-  /* The seven days of a week: [{ id, date, day, name, dayNum }] */
-  function weekDays(week) {
-    const mon = weekStart(week);
-    return WEEKDAYS.map((d, i) => {
-      const date = addDays(mon, i);
-      return { id: week + ':' + d, date, day: d, short: DAY_NAMES[i].slice(0, 3), name: DAY_NAMES[i], dayNum: +date.slice(8) };
-    });
-  }
   const dayName = (date) => DAY_NAMES[weekdayIndex(date)];
   const dayMonth = (date) => `${+date.slice(8)} ${MONTHS[+date.slice(5, 7) - 1]}`;
   const longDate = (date) => `${dayName(date)} ${dayMonth(date)}`;
-  function weekRange(week) {
-    const a = weekStart(week);
-    const b = addDays(a, 6);
-    const ma = MONTHS[+a.slice(5, 7) - 1].slice(0, 3);
-    const mb = MONTHS[+b.slice(5, 7) - 1].slice(0, 3);
-    return ma === mb ? `${+a.slice(8)} to ${+b.slice(8)} ${mb}` : `${+a.slice(8)} ${ma} to ${+b.slice(8)} ${mb}`;
-  }
   function dateOfDayId(id) {
     const [week, d] = id.split(':');
     return addDays(weekStart(week), WEEKDAYS.indexOf(d));
@@ -191,24 +176,12 @@
     const w = isoWeek(date);
     return w.week + ':' + w.day;
   }
-  /* A week named in a link (#week=2026-W50, or next / this), as weeks from today's week.
-   * null for anything else, a week that does not exist, or more than a year away. */
-  function linkWeekOffset(target, today) {
-    if (target === 'next') return 1;
-    if (target === 'this') return 0;
-    if (!/^\d{4}-W(0[1-9]|[1-4]\d|5[0-3])$/.test(String(target)) || isoWeek(weekStart(target)).week !== target) return null;
-    const by = daysBetween(weekStart(isoWeek(today).week), weekStart(target)) / 7;
-    return Math.abs(by) <= 53 ? by : null;
-  }
-
   /* ---------- Whose plan, which meal (the Worker has the same keys) ---------- */
   // A day record is one meal of one person: '<YYYY-Www>:<mon..sun>:<person>:<meal>'.
   // The plan is Paul's alone since 22 Dec 2026. Meals saved before that under 'olivia' stay on the
   // Worker and are not read; adding a name here counts them again.
   // The old '<YYYY-Www>:<mon..sun>' was one shared dinner; the page moves it into the plan.
   const PEOPLE = ['paul'];
-  const MEALS = ['breakfast', 'lunch', 'dinner'];
-  const MEAL_NAME = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner' };
   const mealId = (dayId, who, meal) => dayId + ':' + who + ':' + meal;
   const isOldDayId = (id) => id.split(':').length === 2;
 
@@ -317,11 +290,6 @@
     if (toMix === 0) return { title: `Mix today, ${longDate(mix)}`, body: `${on} ${range}`, state: 'today' };
     if (!gf && toNight >= 2) return { title: `Mix today at the latest`, body: `${on} The best day was ${dayName(mix)}, two days ahead still works.`, state: 'late' };
     return { title: `Pizza on ${longDate(night)}`, body: 'Hope the dough is resting in the fridge. If not, mix it now: it still works, with less flavour.', state: 'late' };
-  }
-
-  /* Pizza nights the week needs to mix for today: the dough's date and pizza days. */
-  function mixDueToday(nights, gf, today) {
-    return nights.filter((n) => mixDate(n, gf) === today).sort()[0] || null;
   }
 
   /* ---------- Amounts ---------- */
@@ -457,180 +425,8 @@
     return qty == null ? null : qty * factor;
   }
 
-  /* ---------- Shopping ---------- */
-  // The key a line is ticked under: the item's name before any comma or bracket, lower case.
-  function itemKey(item) {
-    const t = String(item || '').toLowerCase().replace(/\(.*?\)/g, ' ').split(',')[0].replace(/[|\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
-    return (t || String(item || '').toLowerCase().replace(/[|\s]+/g, ' ').trim()).slice(0, 100);
-  }
-  function itemName(item) {
-    const t = String(item || '').replace(/\(.*?\)/g, ' ').split(',')[0].replace(/\s+/g, ' ').trim() || String(item || '').trim();
-    return t.charAt(0).toUpperCase() + t.slice(1);
-  }
-
-  /* Add up amounts that share a unit: grams with kilos, millilitres with litres. */
-  function sumText(parts) {
-    const buckets = new Map(); // base unit -> { qty, label }
-    let bare = false;
-    for (const { qty, unit } of parts) {
-      if (qty == null) { bare = true; continue; }
-      const n = normUnit(unit);
-      const m = METRIC[n];
-      const base = m ? m[0] : n.replace(/(es|s)$/, '');
-      const add = m ? qty * m[1] : qty;
-      const b = buckets.get(base);
-      if (b) b.qty += add;
-      else buckets.set(base, { qty: add, label: m ? m[0] : String(unit || '').trim() });
-    }
-    const out = [...buckets.values()].map((b) => amountText(b.qty, b.label));
-    if (!out.length && bare) return '';
-    return out.join(' + ');
-  }
-
-  // Never on the list: water from the tap, and what was cooked before.
-  const NEVER_RE = /^(?:(?:cold|hot|warm|lukewarm|boiling|ice|iced|tap|filtered)\s+)?water$|^leftover/;
-  // In the house as a rule until set otherwise (a staple record with on: false).
-  const STAPLES = ['i:salt', 'i:sea salt', 'i:fine salt', 'i:kosher salt', 'i:pepper', 'i:black pepper', 'i:ground black pepper'];
-  // Aisles of things that keep: checked at home, not bought every week.
-  const PANTRY = ['pasta', 'tins', 'baking', 'spices', 'other'];
-  // The nights that bring their own toppings (worker/src/kitchen.js has the same keys).
-  const TOPPING_NIGHTS = ['pizza', 'flammkuchen'];
-  const NIGHT_NAME = { pizza: 'Pizza night', flammkuchen: 'Flammkuchen' };
-  // A dinner written as just "pizza" (or "pizza night", "homemade pizzas") is a pizza night:
-  // the sheet saves it as one, and older written ones count too. "Pizza at Anna's" stays text.
-  const PIZZA_TEXT_RE = /^(?:home\s?made\s+)?pizzas?(?:\s+night)?[.!]*$/i;
-  const isPizzaText = (t) => PIZZA_TEXT_RE.test(String(t || '').trim());
-  const isPizzaNight = (rec) => !!rec && (rec.kind === 'pizza' || (rec.kind === 'text' && isPizzaText(rec.text)));
-
-  const isStaple = (key, byKey) => {
-    const r = byKey['staple:' + key];
-    return r ? !!r.on : STAPLES.includes(key);
-  };
-  // A dish as the list names it: "Seco de Pollo (Ecuadorian Chicken Stew)" -> "Seco de Pollo".
+  // A dish's short name: "Pollo Sudado (Braised Chicken)" -> "Pollo Sudado".
   const shortTitle = (t) => String(t || '').replace(/\s*\(.*?\)/g, '').trim() || String(t || '').trim();
-
-  // How many pizza and flammkuchen nights the week has. A flammkuchen night is a
-  // meal whose recipe or written text says Flammkuchen; the dough's pizza night counts too.
-  function toppingNights(week, byKey) {
-    const at = { pizza: new Set(), flammkuchen: new Set() };
-    for (const d of weekDays(week)) {
-      for (const meal of MEALS) {
-        for (const who of PEOPLE) {
-          const rec = byKey['day:' + mealId(d.id, who, meal)];
-          if (!rec) continue;
-          if (isPizzaNight(rec)) at.pizza.add(d.date);
-          const said = rec.kind === 'recipe' ? (byKey['recipe:' + rec.recipeId] || {}).title : rec.text;
-          if (/flammkuchen/i.test(said || '')) at.flammkuchen.add(d.date);
-        }
-      }
-    }
-    const dough = byKey['dough:dough'];
-    if (dough && dough.night && isoWeek(dough.night).week === week) at.pizza.add(dough.night);
-    return { pizza: at.pizza.size, flammkuchen: at.flammkuchen.size };
-  }
-
-  // Units a typed line may start with, after its amount: "250 g mozzarella", "2 tins tomatoes".
-  const LINE_UNITS = ['tin', 'tins', 'can', 'cans', 'jar', 'jars', 'pack', 'packs', 'packet', 'packets', 'bag', 'bags', 'ball', 'balls', 'bunch', 'bunches', 'clove', 'cloves', 'slice', 'slices', 'tub', 'tubs'];
-  /* "250 g mozzarella", "250g mozzarella", "2 balls burrata", "Basil" -> { qty, unit, item }. */
-  function parseItemLine(text) {
-    const t = cleanLine(text, 200);
-    const m = t.match(/^(\d+(?:[.,]\d+)?(?:\s+\d+\/\d+|\/\d+)?|\d*\s*[½⅓⅔¼¾⅛])\s*(.+)$/);
-    const qty = m ? parseQty(m[1]) : null;
-    if (!m || !(qty > 0)) return { qty: null, unit: '', item: t };
-    const u = m[2].match(/^([A-Za-z]+)\.?\s+(.+)$/);
-    if (u && (UNIT_OF[u[1].toLowerCase()] || LINE_UNITS.includes(u[1].toLowerCase()))) return { qty, unit: u[1].toLowerCase(), item: u[2] };
-    return { qty, unit: '', item: m[2] };
-  }
-
-  /* The week's shopping list.
-   *   week     'YYYY-Www'
-   *   byKey    { 'recipe:<id>': recipe, 'day:<id>': day, 'extra:<id>': extra, 'tick:<id>': tick,
-   *              'staple:<key>': staple, 'dough:dough': dough }
-   * -> { buy, check: [{ aisle, name, lines: [{ key, name, qty, on, extraId, dishes }] }],
-   *      groups (buy then check), staples: [{ key, name }], left, total, toBuy, dishes, dinners }
-   * Buy is what goes bad (vegetables, meat, dairy...) and every item added by hand; Check is
-   * what keeps (rice, tins, spices, sauces), to look for at home first. A staple is in the house
-   * as a rule and only listed by name. Water never shows. */
-  // Every planned recipe of the week, every meal.
-  function plannedRecipes(week, byKey) {
-    const out = [];
-    for (const d of weekDays(week)) {
-      for (const meal of MEALS) {
-        const pots = new Map(); // recipeId -> servings (null: the recipe's own)
-        for (const who of PEOPLE) {
-          const rec = byKey['day:' + mealId(d.id, who, meal)];
-          if (!rec || rec.kind !== 'recipe') continue;
-          const r = byKey['recipe:' + rec.recipeId];
-          if (!r) continue;
-          const srv = rec.servings || r.servings;
-          pots.set(r.id, Math.max(pots.get(r.id) || 0, srv));
-        }
-        for (const [id, servings] of pots) out.push({ recipe: byKey['recipe:' + id], servings });
-      }
-    }
-    return out;
-  }
-
-  function shoppingList(week, byKey) {
-    const lines = new Map();
-    const dishes = []; // what the list is for, in the order planned, each once
-    const addDish = (d) => { if (d && !dishes.includes(d)) dishes.push(d); };
-    const addPart = (item, aisle, qty, unit, dish) => {
-      const key = 'i:' + itemKey(item);
-      if (NEVER_RE.test(key.slice(2))) return;
-      let l = lines.get(key);
-      if (!l) {
-        l = { key, name: itemName(item), aisle: AISLE_KEYS.includes(aisle) ? aisle : 'other', parts: [], dishes: [] };
-        lines.set(key, l);
-      }
-      l.parts.push({ qty, unit });
-      if (dish && !l.dishes.includes(dish)) l.dishes.push(dish);
-    };
-    for (const { recipe: r, servings } of plannedRecipes(week, byKey)) {
-      const factor = servings && r.servings ? servings / r.servings : 1;
-      const dish = shortTitle(r.title);
-      addDish(dish);
-      for (const g of r.ingredients || []) addPart(g.item, g.aisle, scale(g.qty, factor), g.unit, dish);
-    }
-    // Each pizza or flammkuchen night brings its toppings, once per night.
-    const nights = toppingNights(week, byKey);
-    const tops = (byKey['dough:dough'] || {}).toppings || {};
-    for (const k of TOPPING_NIGHTS) {
-      if (!nights[k]) continue;
-      if (k === 'pizza' || !dishes.some((d) => /flammkuchen/i.test(d))) addDish(NIGHT_NAME[k]);
-      for (const g of tops[k] || []) addPart(g.item, g.aisle, scale(g.qty, nights[k]), g.unit, NIGHT_NAME[k]);
-    }
-    for (const [k, x] of Object.entries(byKey)) {
-      if (!k.startsWith('extra:') || x.week !== week) continue;
-      lines.set('x:' + x.id, { key: 'x:' + x.id, name: x.text, aisle: AISLE_KEYS.includes(x.aisle) ? x.aisle : 'other', qtyText: x.qty || '', extraId: x.id, at: x.updatedAt || 0, dishes: [] });
-    }
-    const all = [...lines.values()];
-    const staples = all.filter((l) => !l.extraId && isStaple(l.key, byKey)).map((l) => ({ key: l.key, name: l.name })).sort((a, b) => a.name.localeCompare(b.name));
-    const listed = all.filter((l) => l.extraId || !isStaple(l.key, byKey));
-    let left = 0;
-    let total = 0;
-    let toBuy = 0;
-    const section = (inIt) => {
-      const groups = [];
-      for (const [aisle, name] of AISLES) {
-        const ls = listed.filter((l) => l.aisle === aisle && inIt(l)).map((l) => {
-          const t = byKey['tick:' + week + '|' + l.key];
-          // A Check line marked "need it" (tick 'n:<key>') is bought like the rest; its tick then means bought.
-          const n = byKey['tick:' + week + '|n:' + l.key];
-          return { key: l.key, name: l.name, qty: l.extraId ? l.qtyText : sumText(l.parts), on: !!(t && t.on), need: !!(n && n.on), extraId: l.extraId || null, dishes: l.dishes };
-        }).sort((a, b) => a.name.localeCompare(b.name));
-        if (ls.length) groups.push({ aisle, name, lines: ls });
-      }
-      return groups;
-    };
-    const buy = section((l) => !!l.extraId || !PANTRY.includes(l.aisle));
-    const check = section((l) => !l.extraId && PANTRY.includes(l.aisle));
-    for (const g of buy) for (const l of g.lines) { total++; if (!l.on) { left++; toBuy++; } }
-    for (const g of check) for (const l of g.lines) { total++; if (!l.on) { left++; if (l.need) toBuy++; } }
-    // Days with a dinner planned.
-    const dinners = weekDays(week).filter((d) => PEOPLE.some((p) => byKey['day:' + mealId(d.id, p, 'dinner')])).length;
-    return { groups: buy.concat(check), buy, check, staples, left, total, toBuy, dishes, dinners };
-  }
 
   /* A method step in parts, so the page can show amounts and timers where they are used:
    * "Sear the beef for 2 min" -> [{ text: 'Sear the ' }, { amt: '400 g beef' }, { text: ' for ' },
@@ -708,15 +504,41 @@
     return out;
   }
 
+  /* ---------- How long a dinner takes ---------- */
+  // '1 h 45 min plus soaking' -> 105; nothing written -> null.
+  function minutesOf(text) {
+    const s = String(text || '').split('plus')[0];
+    const h = /(\d+(?:\.\d+)?)\s*h/.exec(s);
+    const m = /(\d+)\s*min/.exec(s);
+    return h || m ? Math.round((h ? +h[1] * 60 : 0) + (m ? +m[1] : 0)) : null;
+  }
+  // The longest a step only asks you to wait: 'Marinate at least 1 hour' -> 60.
+  const WAIT_RE = /\b(freeze|marinate|soak|refrigerate|chill|rest|sit)\b([^.]*?)(\d+|a couple of)(?:\s*to\s*(\d+))?\s*(min|h)/i;
+  function waitOf(steps) {
+    return Math.max(0, ...(steps || []).map((s) => {
+      if (/\b(marinate|soak|refrigerate|chill)\b[^.]*overnight/i.test(s)) return 720;
+      const w = WAIT_RE.exec(s);
+      if (!w || /no longer|up to/i.test(w[2])) return 0;
+      return (w[4] ? +w[4] : w[3] === 'a couple of' ? 2 : +w[3]) * (/^h/i.test(w[5]) ? 60 : 1);
+    }));
+  }
+  // All the time a recipe needs, waiting included. ahead: it starts the day before.
+  function needs(recipe) {
+    const base = minutesOf(recipe.time);
+    if (base === null) return null;
+    const plus = String(recipe.time).split('plus')[1];
+    const wait = waitOf(recipe.steps);
+    const written = plus ? minutesOf(plus) : null;
+    const extra = plus ? (/overnight/i.test(plus) ? 720 : written === null ? wait : written) : wait > base ? wait : 0;
+    return extra >= 300 ? { min: base, ahead: true } : { min: base + extra, ahead: false };
+  }
+
   const api = {
-    stepParts,
-    AISLES, AISLE_KEYS, AISLE_NAME, guessAisle, cleanLine, titleCase,
-    WEEKDAYS, DAY_NAMES, MONTHS, localDate, addDays, daysBetween, isoWeek, weekStart, weekDays, dayName, dayMonth, longDate, weekRange, dateOfDayId, dayIdOf, linkWeekOffset,
-    PEOPLE, MEALS, MEAL_NAME, mealId, isOldDayId, plannedRecipes,
-    TF, BASE, GF, RES, DOUGH_DEFAULT, TWEAK_STEP, TWEAK_RANGE, doughCalc, grams, ballGrams, pctText, STEPS_NY, STEPS_GF, bakeNote,
-    MIX_DAYS, mixDate, pizzaPlan, mixDueToday,
-    parseQty, qtyOk, recipeProblem, normUnit, amountText, ingredientGroups, scale, itemKey, itemName, sumText, shoppingList,
-    STAPLES, PANTRY, TOPPING_NIGHTS, NIGHT_NAME, isPizzaText, isPizzaNight, isStaple, shortTitle, toppingNights, parseItemLine,
+    minutesOf, needs, stepParts, shortTitle,
+    AISLES, AISLE_KEYS, guessAisle, cleanLine, titleCase,
+    localDate, addDays, isoWeek, dayName, longDate, dateOfDayId, dayIdOf, PEOPLE, mealId, isOldDayId,
+    DOUGH_DEFAULT, TWEAK_STEP, TWEAK_RANGE, doughCalc, grams, ballGrams, pctText, STEPS_NY, STEPS_GF, bakeNote, mixDate, pizzaPlan,
+    parseQty, qtyOk, recipeProblem, normUnit, amountText, ingredientGroups, scale,
   };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.KitchenLogic = api;

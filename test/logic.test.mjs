@@ -1,13 +1,15 @@
-// The page's pure logic: dough maths, pizza night, weeks, amounts, aisles, recipe titles, the shopping list.
+// The page's pure logic: dough maths, pizza night, weeks, amounts, aisles, recipe titles, times, and the plates.
 //   npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 // logic.js is a plain browser script that sets self.KitchenLogic; run it the way the page does.
 const holder = {};
 new Function('self', readFileSync(new URL('../app/logic.js', import.meta.url), 'utf8'))(holder);
 const L = holder.KitchenLogic;
+new Function('self', readFileSync(new URL('../app/plates.js', import.meta.url), 'utf8'))(holder);
+const P = holder.KitchenPlates;
 
 test('dough: 4 pizzas of 14 inch, regular, matches the old artifact', () => {
   const d = L.doughCalc({ size: 14, count: 4, thickness: 'regular', gf: false, tweaks: {} });
@@ -47,17 +49,16 @@ test('pizza night: mix 3 days before, the day before when gluten free', () => {
   assert.equal(L.pizzaPlan('2026-09-26', false, '2026-09-26').title, 'Pizza tonight');
   assert.equal(L.pizzaPlan('2026-09-26', false, '2026-09-27').state, 'past');
   assert.equal(L.pizzaPlan(null, false, '2026-09-27').state, 'none');
-  assert.equal(L.mixDueToday(['2026-09-26', '2026-10-03'], false, '2026-09-23'), '2026-09-26');
-  assert.equal(L.mixDueToday(['2026-09-26'], true, '2026-09-23'), null);
 });
 
-test('weeks: ISO numbers, ranges and day ids', () => {
+test('weeks: ISO numbers and day ids', () => {
   assert.deepEqual(L.isoWeek('2026-09-23'), { week: '2026-W39', day: 'wed', num: 39 });
-  assert.equal(L.weekRange('2026-W39'), '21 to 27 Sep');
-  assert.equal(L.weekRange('2026-W40'), '28 Sep to 4 Oct');
   assert.equal(L.dateOfDayId('2026-W39:sat'), '2026-09-26');
   assert.equal(L.dayIdOf('2026-09-26'), '2026-W39:sat');
-  assert.equal(L.weekDays('2026-W39')[0].date, '2026-09-21');
+  assert.equal(L.mealId('2026-W39:mon', 'paul', 'dinner'), '2026-W39:mon:paul:dinner');
+  assert.equal(L.isOldDayId('2026-W39:mon'), true);
+  assert.equal(L.isOldDayId('2026-W39:mon:paul:dinner'), false);
+  assert.equal(L.dateOfDayId('2026-W39:sat:paul:dinner'), '2026-09-26');
   assert.equal(L.isoWeek('2027-01-01').week, '2026-W53');
 });
 
@@ -79,7 +80,7 @@ test('amounts: parse, print and scale', () => {
   assert.equal(L.amountText(L.scale(200, 2 / 4), 'g'), '100 g');
 });
 
-test('cups and pieces read one or many by the amount, and add up', () => {
+test('cups and pieces read one or many by the amount', () => {
   assert.equal(L.amountText(0.5, 'cups'), '½ cup');
   assert.equal(L.amountText(1, 'cups'), '1 cup');
   assert.equal(L.amountText(1.5, 'cup'), '1½ cups');
@@ -87,8 +88,6 @@ test('cups and pieces read one or many by the amount, and add up', () => {
   assert.equal(L.amountText(1, 'pieces'), '1 piece');
   assert.equal(L.amountText(4, 'pcs'), '4 pieces');
   assert.equal(L.amountText(1 / 3, 'Cups'), '⅓ cup');
-  assert.equal(L.sumText([{ qty: 1, unit: 'cup' }, { qty: 0.5, unit: 'cups' }]), '1½ cups');
-  assert.equal(L.sumText([{ qty: 2, unit: 'pieces' }, { qty: 1, unit: 'piece' }, { qty: 100, unit: 'g' }]), '3 pieces + 100 g');
 });
 
 test('ingredient sections keep their order and run together', () => {
@@ -165,121 +164,6 @@ test('titles: capitals on the words that need them', () => {
   }
 });
 
-test('shopping: recipes scaled by servings, combined per item, extras, ticks, aisle order', () => {
-  const byKey = {
-    'recipe:curry': { id: 'curry', servings: 4, ingredients: [
-      { qty: 2, unit: 'tins', item: 'chickpeas, drained', aisle: 'tins' },
-      { qty: 200, unit: 'g', item: 'spinach', aisle: 'produce' },
-      { qty: 1, unit: '', item: 'onion, chopped', aisle: 'produce' },
-      { qty: null, unit: '', item: 'salt', aisle: 'spices' },
-    ] },
-    'recipe:norma': { id: 'norma', servings: 2, ingredients: [
-      { qty: 1, unit: '', item: 'Onion', aisle: 'produce' },
-      { qty: 0.8, unit: 'kg', item: 'spinach', aisle: 'produce' },
-    ] },
-    // meals kept from the old second plan are not read
-    'day:2026-W39:mon:paul:dinner': { kind: 'recipe', recipeId: 'norma', servings: 2 },
-    'day:2026-W39:mon:olivia:dinner': { kind: 'recipe', recipeId: 'norma', servings: 8 },
-    'day:2026-W39:thu:olivia:dinner': { kind: 'recipe', recipeId: 'curry', servings: 4 },
-    'day:2026-W39:tue:paul:lunch': { kind: 'recipe', recipeId: 'curry', servings: 2 },
-    'day:2026-W39:wed:paul:dinner': { kind: 'text', text: 'Leftovers' },
-    'day:2026-W40:mon:paul:dinner': { kind: 'recipe', recipeId: 'curry', servings: 4 },
-    'extra:x1': { id: 'x1', week: '2026-W39', text: 'Bread flour', qty: '870 g', aisle: 'baking' },
-    'extra:x2': { id: 'x2', week: '2026-W40', text: 'Milk', qty: '', aisle: 'dairy' },
-    'tick:2026-W39|i:onion': { on: true },
-  };
-  const s = L.shoppingList('2026-W39', byKey);
-  // to buy: fresh things and the flour added by hand; to check at home: the chickpeas; salt is a staple
-  assert.deepEqual(s.buy.map((g) => g.aisle), ['produce', 'baking']);
-  assert.deepEqual(s.check.map((g) => g.aisle), ['tins']);
-  assert.deepEqual(s.groups.map((g) => g.aisle), ['produce', 'baking', 'tins']);
-  assert.deepEqual(s.groups[0].lines.map((l) => [l.name, l.qty, l.on]), [['Onion', '1½', true], ['Spinach', '900 g', false]]);
-  assert.equal(s.groups[1].lines[0].extraId, 'x1');
-  assert.equal(s.groups[1].lines[0].qty, '870 g');
-  assert.equal(s.groups[2].lines[0].name, 'Chickpeas');
-  assert.equal(s.groups[2].lines[0].qty, '1 tins');
-  assert.deepEqual(s.staples, [{ key: 'i:salt', name: 'Salt' }]);
-  assert.equal(s.total, 4);
-  assert.equal(s.left, 3);
-  assert.equal(s.toBuy, 2);
-  assert.equal(L.shoppingList('2026-W41', byKey).total, 0);
-  assert.equal(L.sumText([{ qty: 1, unit: 'tin' }, { qty: 2, unit: 'tins' }, { qty: 100, unit: 'g' }]), '3 tin + 100 g');
-  // more servings scale it; a different meal or a different day is its own pot
-  const more = Object.assign({}, byKey, { 'day:2026-W39:mon:paul:dinner': { kind: 'recipe', recipeId: 'norma', servings: 4 } });
-  assert.equal(L.shoppingList('2026-W39', more).groups[0].lines.find((l) => l.name === 'Spinach').qty, '1.7 kg');
-  const lunch = Object.assign({}, byKey, { 'day:2026-W39:mon:paul:lunch': { kind: 'recipe', recipeId: 'norma', servings: 2 } });
-  assert.equal(L.shoppingList('2026-W39', lunch).groups[0].lines.find((l) => l.name === 'Spinach').qty, '1.7 kg');
-  // an old shared day is not read any more (the page splits it first)
-  assert.equal(L.shoppingList('2026-W39', { 'recipe:norma': byKey['recipe:norma'], 'day:2026-W39:mon': { kind: 'recipe', recipeId: 'norma' } }).total, 0);
-  assert.equal(L.mealId('2026-W39:mon', 'paul', 'lunch'), '2026-W39:mon:paul:lunch');
-  assert.equal(L.isOldDayId('2026-W39:mon'), true);
-  assert.equal(L.isOldDayId('2026-W39:mon:paul:dinner'), false);
-  assert.equal(L.dateOfDayId('2026-W39:sat:paul:dinner'), '2026-09-26');
-});
-
-test('shopping: buy or check, staples, no water, toppings per night, what it is for', () => {
-  const byKey = {
-    'recipe:seco': { id: 'seco', title: 'Seco de Carne (Ecuadorian Beef Stew)', servings: 2, ingredients: [
-      { qty: 800, unit: 'g', item: 'riblappen', aisle: 'meat' },
-      { qty: 2, unit: 'pieces', item: 'tomato', aisle: 'produce' },
-      { qty: 420, unit: 'ml', item: 'hot water', aisle: 'other' },
-      { qty: 1, unit: 'l', item: 'Water', aisle: 'other' },
-      { qty: 160, unit: 'g', item: 'leftover cooked white rice', aisle: 'pasta' },
-      { qty: 1, unit: 'tsp', item: 'ground cumin', aisle: 'spices' },
-      { qty: null, unit: '', item: 'black pepper', aisle: 'spices' },
-      { qty: 2, unit: 'cloves', item: 'garlic', aisle: 'produce' },
-    ] },
-    'recipe:flamm': { id: 'flamm', title: 'Flammkuchen Dough', servings: 2, ingredients: [
-      { qty: 200, unit: 'g', item: 'all purpose flour', aisle: 'baking' },
-    ] },
-    'day:2026-W42:mon:paul:dinner': { kind: 'recipe', recipeId: 'seco', servings: 2 },
-    'day:2026-W42:tue:paul:dinner': { kind: 'recipe', recipeId: 'flamm', servings: 2 },
-    'day:2026-W42:sat:paul:dinner': { kind: 'pizza', servings: 3 },
-    'day:2026-W42:fri:olivia:dinner': { kind: 'pizza', servings: 3 }, // the old second plan: not read
-    'day:2026-W42:sun:paul:dinner': { kind: 'pizza', servings: 3 },
-    'day:2026-W42:wed:paul:dinner': { kind: 'text', text: 'Leftovers' },
-    'dough:dough': { night: '2026-10-18', toppings: {
-      pizza: [{ qty: 125, unit: 'g', item: 'Mozzarella', aisle: 'dairy' }, { qty: null, unit: '', item: 'Basil', aisle: 'produce' }],
-      flammkuchen: [{ qty: 200, unit: 'g', item: 'Crème fraîche', aisle: 'dairy' }, { qty: 150, unit: 'g', item: 'Bacon lardons', aisle: 'meat' }],
-    } },
-    'staple:i:garlic': { on: true },
-    'staple:i:black pepper': { on: false }, // put back on the list
-    'tick:2026-W42|i:mozzarella': { on: true },
-  };
-  const s = L.shoppingList('2026-W42', byKey);
-  const names = (gs) => gs.flatMap((g) => g.lines.map((l) => l.name));
-  assert.deepEqual(names(s.buy), ['Basil', 'Tomato', 'Crème fraîche', 'Mozzarella', 'Bacon lardons', 'Riblappen']);
-  assert.deepEqual(names(s.check), ['All purpose flour', 'Black pepper', 'Ground cumin']);
-  assert.deepEqual(s.staples.map((x) => x.name), ['Garlic']);
-  // two pizza nights (Sat, Sun; the dough's night is that Sunday): toppings twice
-  const line = (n) => s.groups.flatMap((g) => g.lines).find((l) => l.name === n);
-  assert.equal(line('Mozzarella').qty, '250 g');
-  assert.equal(line('Mozzarella').on, true);
-  assert.deepEqual(line('Mozzarella').dishes, ['Pizza night']);
-  assert.equal(line('Crème fraîche').qty, '200 g');
-  assert.deepEqual(line('Riblappen').dishes, ['Seco de Carne']);
-  assert.deepEqual(s.dishes, ['Seco de Carne', 'Flammkuchen Dough', 'Pizza night']);
-  assert.equal(s.dinners, 5);
-  assert.equal(s.toBuy, 5);
-  assert.deepEqual(L.toppingNights('2026-W42', byKey), { pizza: 2, flammkuchen: 1 });
-  // a written flammkuchen night counts and names itself
-  const written = Object.assign({}, byKey, { 'day:2026-W42:tue:paul:dinner': { kind: 'text', text: 'flammkuchen with Olivia' } });
-  assert.ok(L.shoppingList('2026-W42', written).dishes.includes('Flammkuchen'));
-  // without pizza nights the toppings stay off
-  assert.equal(L.shoppingList('2026-W41', byKey).total, 0);
-  assert.equal(L.shortTitle('Pollo Sudado (Ecuadorian Braised Chicken)'), 'Pollo Sudado');
-});
-
-test('typed lines: amount, unit and item', () => {
-  assert.deepEqual(L.parseItemLine('250 g mozzarella'), { qty: 250, unit: 'g', item: 'mozzarella' });
-  assert.deepEqual(L.parseItemLine('250g mozzarella'), { qty: 250, unit: 'g', item: 'mozzarella' });
-  assert.deepEqual(L.parseItemLine('2 balls burrata'), { qty: 2, unit: 'balls', item: 'burrata' });
-  assert.deepEqual(L.parseItemLine('1/2 tin tomatoes'), { qty: 0.5, unit: 'tin', item: 'tomatoes' });
-  assert.deepEqual(L.parseItemLine('2 red onions'), { qty: 2, unit: '', item: 'red onions' });
-  assert.deepEqual(L.parseItemLine('Basil'), { qty: null, unit: '', item: 'Basil' });
-  assert.deepEqual(L.parseItemLine('  fresh  basil '), { qty: null, unit: '', item: 'fresh basil' });
-});
-
 // The Worker keeps its own copy of titleCase. If the two ever differ, the page's fixTitles and the
 // Worker keep rewriting each other's titles, so check them against each other when the todo repo
 // sits next to this one.
@@ -295,17 +179,6 @@ test('titles: the Worker gives the same titles', { skip: !existsSync(WORKER) && 
     for (let j = 1 + (i % 7); j > 0; j--) s += pick();
     assert.equal(W.titleCase(s), L.titleCase(s), JSON.stringify(s));
   }
-});
-
-test('a dinner written as just "pizza" is a pizza night; "pizza at Anna\'s" is not', () => {
-  for (const t of ['pizza', 'Pizza', 'pizzas', 'Pizza night', 'homemade pizza', ' pizza! ']) assert.equal(L.isPizzaText(t), true, t);
-  for (const t of ['Pizza at Anna\'s', 'leftover pizza', 'pizza dough', '']) assert.equal(L.isPizzaText(t), false, t);
-  const id = (d, who) => 'day:' + L.mealId('2026-W42:' + d, who, 'dinner');
-  const byKey = {
-    [id('fri', 'paul')]: { type: 'day', kind: 'text', text: 'pizza' },
-    [id('sat', 'paul')]: { type: 'day', kind: 'text', text: 'Pizza at Anna\'s' },
-  };
-  assert.deepEqual(L.toppingNights('2026-W42', byKey), { pizza: 1, flammkuchen: 0 });
 });
 
 test('stepParts: amounts where an ingredient is used, timers, once per step, scaled', () => {
@@ -339,22 +212,6 @@ test('stepParts: never a wrong amount', () => {
   // The steak garlic is garlic, not steak.
   const steak = [{ qty: 150, unit: 'g', item: 'beef steak', aisle: 'meat' }, { qty: 5, unit: 'g', item: 'garlic, minced' }];
   assert.deepEqual(amts(steak, ['Mix the steak garlic with oil.', 'Coat the steak.']), [['5 g garlic'], []]);
-});
-
-test('shopping: a Check line marked need is counted to buy until ticked', () => {
-  const byKey = {
-    'recipe:r': { id: 'r', title: 'Rice bowl', servings: 2, ingredients: [{ qty: 200, unit: 'g', item: 'rice', aisle: 'pasta' }, { qty: 1, unit: '', item: 'onion', aisle: 'produce' }] },
-    'day:2026-W45:mon:paul:dinner': { kind: 'recipe', recipeId: 'r', servings: 2 },
-  };
-  let list = L.shoppingList('2026-W45', byKey);
-  assert.equal(list.toBuy, 1);
-  assert.equal(list.check[0].lines[0].need, false);
-  byKey['tick:2026-W45|n:i:rice'] = { on: true };
-  list = L.shoppingList('2026-W45', byKey);
-  assert.equal(list.check[0].lines[0].need, true);
-  assert.equal(list.toBuy, 2);
-  byKey['tick:2026-W45|i:rice'] = { on: true };
-  assert.equal(L.shoppingList('2026-W45', byKey).toBuy, 1);
 });
 
 // What the Worker takes. A refused save used to vanish, so the page asks first with the same rules.
@@ -444,15 +301,46 @@ test('recipes: the Worker refuses the same recipes', { skip: !existsSync(WORKER)
   assert.ok(refused > 30 && cases.length - refused > 30, `${refused} of ${cases.length}`);
 });
 
-test('a link names a week: #week=next, this or 2026-W50, as weeks from today', () => {
-  assert.equal(L.linkWeekOffset('next', '2026-12-06'), 1);
-  assert.equal(L.linkWeekOffset('this', '2026-12-06'), 0);
-  assert.equal(L.linkWeekOffset('2026-W50', '2026-12-06'), 1); // a Sunday: next week
-  assert.equal(L.linkWeekOffset('2026-W50', '2026-12-07'), 0); // the Monday after: this week
-  assert.equal(L.linkWeekOffset('2026-W49', '2026-12-08'), -1);
-  assert.equal(L.linkWeekOffset('2026-W53', '2026-12-27'), 1); // 2026 has a week 53
-  assert.equal(L.linkWeekOffset('2027-W01', '2026-12-27'), 2);
-  assert.equal(L.linkWeekOffset('2025-W53', '2025-06-01'), null); // 2025 has no week 53
-  for (const bad of ['2026-W54', '2026-W00', '2026-w50', 'junk', '', null, undefined]) assert.equal(L.linkWeekOffset(bad, '2026-12-06'), null, String(bad));
-  assert.equal(L.linkWeekOffset('2028-W10', '2026-12-06'), null); // more than a year away
+test('time: waiting counts, and what starts the day before says so', () => {
+  const need = (time, ...steps) => L.needs({ time, steps });
+  assert.equal(need(''), null);
+  assert.deepEqual(need('35 min', 'Fry the onion 5 minutes.'), { min: 35, ahead: false });
+  assert.deepEqual(need('1 h 10 min'), { min: 70, ahead: false });
+  assert.deepEqual(need('20 min', 'Freeze the beef 30 minutes, then slice it.'), { min: 50, ahead: false });
+  assert.deepEqual(need('40 min', 'Rest 10 minutes.'), { min: 40, ahead: false }); // within the time written
+  assert.deepEqual(need('30 min plus 1 h rest'), { min: 90, ahead: false });
+  assert.deepEqual(need('30 min plus overnight'), { min: 30, ahead: true });
+  assert.deepEqual(need('30 min', 'Marinate the pork overnight.'), { min: 30, ahead: true });
+  assert.deepEqual(need('25 min', 'Refrigerate for up to 3 days.'), { min: 25, ahead: false });
+});
+
+test('short names drop what is between brackets', () => {
+  assert.equal(L.shortTitle('Pollo Sudado (Ecuadorian Braised Chicken)'), 'Pollo Sudado');
+  assert.equal(L.shortTitle('(Untitled)'), '(Untitled)');
+});
+
+const bowl = { id: 'testbowl', updatedAt: 1, ingredients: [
+  { qty: 200, unit: 'g', item: 'beef, sliced', aisle: 'meat' }, { qty: 1, unit: '', item: 'onion', aisle: 'produce' },
+  { qty: 250, unit: 'g', item: 'cooked rice', aisle: 'pasta' }, { qty: 100, unit: 'ml', item: 'water', aisle: 'other' }, { qty: null, unit: '', item: 'salt', aisle: 'spices' },
+], steps: ['Soften the onion.', 'Add the beef and the water.', 'Season.'] };
+
+test('plates: a piece per ingredient, the same every time, water and salt left out', () => {
+  const p = P.reveal(bowl);
+  assert.deepEqual(p.map((x) => x.i).sort(), [0, 1, 2]);
+  for (const x of p) assert.match(x.d, /^M[\d. L-]+Z$/);
+  assert.deepEqual(P.reveal({ ...bowl, updatedAt: 2 }).map((x) => x.d), p.map((x) => x.d));
+  assert.deepEqual(P.usedAt(bowl), [1, 0, -1, 1, -1]);
+});
+
+test('plates: drawn without a photo; while cooking each piece knows its step', () => {
+  assert.doesNotMatch(P.plateHtml(bowl), /<img/);
+  assert.equal((P.plateHtml(bowl).match(/<path/g) || []).length, 3);
+  const at = [...P.cookPlateHtml(bowl).matchAll(/class="piece" data-at="(\d+)"/g)].map((m) => +m[1]).sort();
+  assert.deepEqual(at, [1, 2, 3]); // the rice, named in no step, comes with the last one
+});
+
+test('plates: every photo has a file and a credit, and every file a photo', () => {
+  const files = readdirSync(new URL('../app/photos/', import.meta.url)).map((f) => f.replace('.webp', '')).sort();
+  assert.deepEqual(Object.keys(P.PHOTOS).concat(P.PHOTOS.pizza ? [] : ['pizza']).sort(), files);
+  for (const [id, x] of Object.entries(P.PHOTOS)) assert.ok(x.by && x.lic && /^https:\/\//.test(x.page), id);
 });

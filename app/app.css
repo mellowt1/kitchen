@@ -1,766 +1,138 @@
-/* Kitchen: the pass of a restaurant kitchen. Steel counter, white paper tickets with a torn edge,
- * Geist for every word and figure (Kit v2, 2026-12-07; Archivo's condensed caps before), ticket
- * red for what is on tonight, and tonight's ticket hung first, across the rail: the hero.
- * The week is seven tickets on the rail; a recipe is the ticket you cook from;
- * shopping is one long receipt. Phone first; from 900px the week and the receipt sit side by side. */
-
-/* Geist (OFL, fonts/geist-OFL.txt), latin, one variable file served with the app so it works offline. */
-@font-face {
-  font-family: 'Geist'; font-style: normal; font-weight: 100 900; font-display: swap;
-  src: url(fonts/geist.woff2) format('woff2');
-}
+/* Kitchen: a recipe book. The rules behind this sheet are in DESIGN.md.
+ * Strips across the whole screen, one of them open in yolk; plates that run off the edge;
+ * aubergine for everything you press. One yolk block to a screen. */
+@font-face { font-family: 'Familjen Grotesk'; src: url('fonts/familjen-grotesk.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
 
 :root {
-  --ground: #F1F2F0;      /* the steel counter, wiped down: light and a touch warm */
-  --paper: #FFFFFF;       /* tickets */
-  --card: #FFFFFF;
-  --ink: #2A2E33;         /* soft graphite, not black */
-  --muted: #565C62;
-  --muted2: #62686E;      /* small text, and everything quiet: 5:1 on the counter, 5.6:1 on paper */
-  --faint: #868D95;       /* lines, boxes and icons at rest: 3.4:1 on paper, so never text */
-  --rule: #DADDE0;
-  --row: #EBEDEE;
-  --dash: #CDD1D4;
-  --seg: #E3E6E8;
-  --steel: #4A5157;
-  --steel-ink: #62686E;
-  --tomato: #D23A2F;      /* ticket red, a little warmer */
-  --tomato-bg: #FCEAE6;
-  --tomato-ink: #9A3A2E;
-  --tomato-line: #F0C2BB;
-  --today: #D23A2F;
-  --basil: #2F6B3A;       /* vegetarian only */
-  --basil-bg: #E2EEE3;
-  /* Done, the green every app shares (the kit): a fill with white on it, and a deeper step for
-   * text and thin lines (5.6:1 on paper). Red stays Kitchen's own: tonight, the action, the count. */
-  --done: oklch(.64 .14 160);  /* .64, not .66: a white tick on it reaches 3.2:1 */
-  --done-text: oklch(.50 .12 160);
-  --on-done: #FFFFFF;
-  --sans: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  --narrow: 75%;          /* the condensed cut, for heads and numbers */
-  --semi: 87.5%;
-  --zz: 10px;             /* the torn edge's tooth */
-  --torn: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / var(--zz) 100%;
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-t: env(safe-area-inset-top, 0px);
-  /* Motion: the shared kit (approved 2026-12-06, the same names as To-do and Morning): one curve,
-   * four timings. Nothing overshoots, nothing loops. app.js reads --t-exit and --t-sheet. */
-  --ease: cubic-bezier(.32, .72, 0, 1);     /* the only curve */
-  --ease-out: cubic-bezier(.23, 1, .32, 1);  /* only for stroke draws: a strike, tonight's red edge */
-  --t-press: 120ms;    /* a tap answers */
-  --t-exit: 200ms;     /* leaving is quicker */
-  --t-move: 300ms;     /* tickets, numbers, the plan switch, a tab */
-  --t-sheet: 450ms;    /* the sheet, Cook, a ticket opening into its recipe */
-  --press: .97;        /* what a tap scales to; 1 under reduced motion */
-  /* The older names, kept for what still reads them. */
-  --out: var(--ease);
-  --dur-press: var(--t-press);
-  --dur-move: var(--t-move);
-  --dur-exit: var(--t-exit);
+  --ground: #ffffff; --band: #eeeaef; --press: #e2dbe3; --hot: #ffc53a; --ink: #331329; --soft: #6b5566;
+  --act: #3b1530; --act-up: #5a2a4c; --act-ink: #ffffff; --on: #ffc53a; --off: #e6d9e2;
+  --rim: #ffffff; --well: #fff0c9; --slot: #ffe7ab; --shade: rgb(51 19 41 / 0.17); --veil: rgb(51 19 41 / 0.6); --bad: #a3231c;
+  /* what an ingredient looks like, on a plate drawn without a photo */
+  --f-yolk: #fdf6e3; --f-tomato: #d8412f; --f-redonion: #a5517f; --f-green: #4c944f; --f-lime: #b4c445; --f-orange: #ee8c3a; --f-butter: #f3dc86; --f-beef: #703a2b; --f-pork: #d99b8f; --f-chicken: #dfb173; --f-mussel: #383f56; --f-soy: #54382a; --f-bean: #4a3330; --f-berry: #86346f; --f-potato: #e6c687; --f-rice: #efe6d3; --f-onion: #e3cbda; --f-water: #bcd6e2;
+  --font: 'Familjen Grotesk', system-ui, sans-serif;
+  --t-s: 0.9rem; --t-m: 1.0588rem; --t-b: 1.1176rem; --t-l: 1.2353rem;
+  --strip: 3.4rem; --tabs: 3.9rem; --gap: 3px; --side: 20px; --r: 12px;
+  --safe-t: env(safe-area-inset-top, 0px); --safe-b: env(safe-area-inset-bottom, 0px);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); --fast: 150ms; --slow: 280ms; --t-exit: 180ms;
 }
-/* Reduced motion: nothing moves, only opacity and colour change, over 150ms. */
-@media (prefers-reduced-motion: reduce) {
-  :root { --t-press: 150ms; --t-exit: 150ms; --t-move: 150ms; --t-sheet: 150ms; --press: 1; }
-}
-@keyframes fade-in { from { opacity: 0; } }
-@keyframes fade-out { to { opacity: 0; } }
 
-* { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
-body {
-  margin: 0;
-  background: var(--ground);
-  color: var(--ink);
-  font-family: var(--sans);
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -.011em;  /* Geist at text sizes */
-  -webkit-tap-highlight-color: transparent;
-}
-::selection { background: var(--tomato-bg); color: var(--tomato-ink); }
-input, textarea { caret-color: var(--tomato); }
-button, input, select, textarea { font: inherit; color: inherit; }
-button { cursor: pointer; }
-button:disabled { cursor: default; opacity: .5; }
-/* Press (the kit): every tap gives a little, to .97 over --t-press, and comes back. It rides on the
- * scale property, so it never fights a transform a ticket already has (the flip deck's step back, a
- * settle). A rule with its own transition lists scale in it too. The thumb index is dragged, not pressed. */
-:where(button) { transition: scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease), background-color var(--t-press) var(--ease), color var(--t-press) var(--ease); }
-:where(button):not(:disabled):active { scale: var(--press); }
-.thumb:active { scale: none; }
-a { color: var(--basil); }
-a:hover { color: #1F4A27; }
+/* ---------- Base ---------- */
+/* 1rem is 17px, and on the iPhone it follows the text size set in Settings. */
+html { font-size: 17px; -webkit-text-size-adjust: 100%; }
+@supports (font: -apple-system-body) and (-webkit-touch-callout: none) { html { font: -apple-system-body; } }
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: var(--ground); overflow-x: clip; }
+body { font: 400 var(--t-m)/1.3 var(--font); color: var(--ink); -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+html.still { overflow: hidden; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; } ul, ol { list-style: none; }
+h1, h2, h3 { overflow-wrap: break-word; min-width: 0; }
+h1 { font-size: 1.7rem; line-height: 1.05; font-weight: 700; letter-spacing: -0.03em; }
+h2 { font-size: var(--t-l); line-height: 1.2; font-weight: 650; }
+h3 { font-size: 1em; font-weight: 650; margin: 14px 0 2px; }
+b { font-weight: 700; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+input, textarea, select { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
-:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ico, .icon svg { flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus { outline: none; }
+:focus-visible { outline: 3px solid var(--act); outline-offset: -3px; }
+.tabs :focus-visible, .next:focus-visible, .going :focus-visible { outline-color: var(--on); }
 
-/* Paper tears at the bottom: tickets, the recipe, the receipt, the dough sheet. The mask also
- * clips a shadow, so the tickets' shadow is a drop-shadow on the rail's grid that holds them. */
-.day, .rcard, .sticket, .dough-rows { -webkit-mask: var(--torn); mask: var(--torn); }
+.page { max-width: 600px; margin-inline: auto; padding: var(--safe-t) 0 calc(var(--tabs) + 16px + var(--safe-b)); }
+.app:has(.going:not([hidden])) .page { padding-bottom: calc(var(--tabs) + 72px + var(--safe-b)); }
+.view { display: none; } .view.on { display: block; }
+.push { flex: 1; min-height: 14px; }
 
-/* ---------- No code ---------- */
-.nocode { max-width: 420px; margin: 0 auto; padding: calc(80px + var(--safe-t)) 24px; font-size: 17px; line-height: 1.5; color: var(--muted); }
-.nocode-title { margin: 0 0 8px; font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; font-size: 44px; color: var(--ink); }
+/* ---------- Things you press ---------- */
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 18px; border-radius: var(--r); background: var(--act); color: var(--act-ink); font-size: var(--t-b); font-weight: 650; text-align: center; transition: opacity var(--fast); }
+.btn:active, .dish:active { opacity: 0.7; } .btn:focus-visible { outline-offset: 2px; }
+.btn-soft { background: var(--ground); color: var(--ink); } .btn-line { background: var(--band); color: var(--ink); }
+.grow { flex: 1; } .actions { display: flex; gap: 8px; }
+.icon { width: 46px; height: 46px; display: grid; place-items: center; flex: none; } .icon:active { opacity: 0.55; }
+.link { min-height: 46px; font-weight: 650; text-decoration: underline; text-underline-offset: 4px; }
+.stepper { display: inline-flex; align-items: center; } .stepper output { min-width: 5.2rem; text-align: center; font-weight: 650; }
+.seg { display: flex; gap: 6px; } .seg button { flex: 1; min-width: 0; height: 48px; border-radius: var(--r); background: var(--ground); font-weight: 650; text-align: center; } .seg button[aria-checked="true"] { background: var(--act); color: var(--act-ink); }
+.check-row { display: flex; align-items: center; justify-content: space-between; min-height: 52px; font-weight: 650; } .check-row input { width: 26px; height: 26px; accent-color: var(--act); }
 
-/* ---------- Frame ---------- */
-.app { min-height: 100vh; min-height: 100dvh; }
-.top { display: none; }
-.main { padding: calc(22px + var(--safe-t)) 18px calc(110px + var(--safe-b)); }
-.view { display: none; flex-direction: column; gap: 16px; }
-.view.on { display: flex; }
-.plan { display: contents; }
+/* ---------- The plate ---------- */
+.plate { display: block; width: 100%; border-radius: 50%; background: var(--rim); padding: 6.5%; box-shadow: -2px 5px 0 var(--shade); }
+.plate img, .plate svg { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 50%; object-fit: cover; background: var(--well); } .well { fill: var(--well); }
+.big { position: absolute; right: -92px; top: calc(var(--safe-t) - 14px); width: 300px; }
 
-.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
-.titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.label { font-size: 12px; font-weight: 700; font-stretch: var(--semi); letter-spacing: .1em; text-transform: uppercase; color: var(--steel-ink); }
-.titles .label { font-size: 13px; letter-spacing: .06em; color: var(--muted2); }
-.h1 { margin: 0; font-weight: 800; font-stretch: var(--narrow); font-size: 46px; line-height: .92; letter-spacing: -.005em; text-transform: uppercase; }
-.arrows { display: flex; gap: 6px; flex-shrink: 0; }
-.round {
-  width: 44px; height: 44px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper); color: var(--ink);
-  font-size: 20px; display: inline-flex; align-items: center; justify-content: center; padding: 0; flex-shrink: 0;
-}
-.card { display: flex; flex-direction: column; background: var(--paper); border-radius: 4px; overflow: hidden; }
-.only-wide { display: none; }
-.quiet { align-self: flex-start; min-height: 44px; border: 0; background: none; padding: 0; color: var(--muted); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
-.pillv { align-self: flex-start; font-size: 11px; font-weight: 700; font-stretch: var(--semi); letter-spacing: .06em; text-transform: uppercase; color: var(--basil); border: 1.5px solid currentColor; border-radius: 3px; padding: 0 5px; white-space: nowrap; }
+/* ---------- The list ---------- */
+.find { position: relative; display: flex; align-items: center; padding-right: 6px; } .find > .ico { position: absolute; left: 18px; pointer-events: none; }
+.find input { flex: 1; min-width: 0; height: 60px; border: 0; border-radius: 0; background: none; padding: 0 8px 0 54px; font-size: var(--t-l); font-weight: 600; caret-color: var(--act); -webkit-appearance: none; appearance: none; }
+.find input:focus { outline: none; box-shadow: inset 0 -3px 0 var(--act); } .find input::placeholder { color: var(--soft); opacity: 1; } .find input::-webkit-search-cancel-button { -webkit-appearance: none; }
+.none { padding: 20px var(--side); color: var(--soft); }
+/* Each strip paints its own colour on below itself, so the ones under it can slide. */
+.strips { overflow: clip; isolation: isolate; } .strips > li { position: relative; border-top: var(--gap) solid var(--ground); background: var(--band); }
+.moves > li::after { content: ''; position: absolute; z-index: -1; inset: 100% 0 auto; height: 100vh; background: inherit; }
+.strip { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: var(--strip); padding: 0 112px 0 var(--side); overflow: hidden; } .strip:active { background: var(--press); }
+.strip-name { flex: 1; min-width: 0; font-size: 1.2rem; font-weight: 650; line-height: 1.08; letter-spacing: -0.01em; text-wrap: balance; } .strip-sub { flex: none; color: var(--soft); font-size: var(--t-s); }
+.slice { position: absolute; right: -14px; top: 50%; width: 112px; transform: translateY(-50%); } .slice .plate { box-shadow: none; }
+.peek { position: absolute; right: -14px; top: 50%; display: flex; transform: translateY(-50%); } .peek .plate { width: 88px; margin-left: -26px; }
+.group[data-open] { background: var(--hot); } .group h2 { padding: 14px var(--side) 12px; } .group h2:focus-visible { outline: none; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 12px; padding: 0 var(--side) 22px; animation: in var(--slow) ease-out; }
+.dish { display: grid; justify-items: center; align-content: start; gap: 9px; font-size: 0.95rem; font-weight: 650; line-height: 1.12; text-align: center; border-radius: var(--r); } .dish > span:last-child { max-width: 100%; overflow-wrap: anywhere; hyphens: auto; text-wrap: balance; }
+@keyframes in { from { opacity: 0; } }
 
-/* ---------- Bottom tabs (phone) ---------- */
-.tabs {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding: 6px 8px calc(8px + max(14px, var(--safe-b)));
-  background: #F4F5F6; border-top: 1px solid var(--rule);
-}
-.tab {
-  position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 0 4px; border: 0; background: none;
-  font-size: 12px; font-weight: 600; color: var(--muted2);
-}
-/* The kit draws every glyph at 1.75 with round caps and joins; only a hero or a white-on-red action mark goes to 2. */
-.tab svg, .ico { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
-.tab.on { color: var(--ink); font-weight: 800; }
-.tab.on::before { content: ''; position: absolute; top: -6px; left: 30%; right: 30%; height: 3px; border-radius: 0 0 3px 3px; background: var(--tomato); }
+/* ---------- One recipe, and the dough ---------- */
+.top { position: relative; overflow: hidden; display: flex; flex-direction: column; min-height: calc(17.5rem + var(--safe-t)); margin-top: calc(-1 * var(--safe-t)); padding: calc(6px + var(--safe-t)) var(--side) 18px; background: var(--hot); }
+.top-bar { position: relative; display: flex; margin: 0 -14px; } .back { display: inline-flex; align-items: center; gap: 2px; min-height: 46px; padding: 0 12px 0 4px; font-weight: 650; } .back svg { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.half { position: relative; width: calc(50% - 10px); } .half h1 { font-size: 2.4rem; line-height: 0.98; letter-spacing: -0.035em; text-wrap: balance; } .when { margin-top: 10px; }
+.acts { position: relative; display: flex; gap: 8px; margin-top: 14px; } .acts .btn { min-width: 104px; } .acts .btn-soft { min-width: 0; }
+.part { padding: 6px var(--side) 18px; background: var(--band); border-top: var(--gap) solid var(--ground); } .part-head { display: flex; align-items: center; justify-content: space-between; min-height: 52px; margin-right: -12px; }
+.ings { font-size: var(--t-b); line-height: 1.2; } .ings li > button:not(.pct, .link), .weigh li { display: flex; align-items: baseline; gap: 14px; width: 100%; } .ings li > button:not(.pct, .link) { min-height: 44px; padding: 10px 0; } .ings li > button > span { flex: 1; min-width: 0; } .ings b { text-align: right; }
+.ings [aria-pressed="true"] { color: var(--soft); } .ings [aria-pressed="true"] span { text-decoration: line-through; } .ings [aria-pressed="true"] b { font-weight: 500; }
+.steps { display: grid; font-size: var(--t-b); } .steps li { display: flex; gap: 12px; min-height: 45px; margin: 0 calc(-1 * var(--side)); padding: 10px var(--side); } .steps .n { flex: none; width: 1.4rem; font-weight: 700; } .steps [data-step] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.steps .past { color: var(--soft); } .steps .at { background: var(--ground); }
+.mins, .amt { font-weight: 700; } .mins { white-space: nowrap; } .notes { white-space: pre-line; }
+.foot { padding: 14px var(--side) 0; } .foot p { font-size: var(--t-s); color: var(--soft); } .foot a { color: inherit; text-underline-offset: 3px; } .foot .link { color: var(--bad); margin-top: 6px; }
+.confirm { margin-top: 12px; padding: 14px; border-radius: var(--r); background: var(--band); } .confirm .actions { margin-top: 12px; } .confirm .btn-line { background: var(--ground); }
 
-/* ---------- Week: tickets on the rail ---------- */
-.banner { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 4px; background: var(--tomato-bg); color: var(--tomato-ink); font-size: 15px; line-height: 1.35; }
-.banner .ico { color: var(--tomato); }
-.banner b { font-weight: 800; font-stretch: var(--semi); text-transform: uppercase; letter-spacing: .03em; color: var(--tomato); }
-.seg .dot { display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 999px; background: var(--tomato); vertical-align: middle; }
-.seg.meals { margin: 0; }
+.night-says { padding: 10px 0 12px; } .nights { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.night { min-height: 56px; border-radius: var(--r); background: var(--ground); display: grid; place-items: center; align-content: center; font-size: var(--t-s); line-height: 1.15; } .night b { font-size: var(--t-l); } .night[aria-pressed="true"] { background: var(--act); color: var(--act-ink); }
+.weigh li { align-items: center; min-height: 46px; font-size: var(--t-l); } .weigh li > span:first-child { flex: 1; min-width: 0; } .weigh b { min-width: 5rem; font-size: 1.36rem; }
+.pct { flex: none; display: inline-flex; align-items: center; justify-content: flex-end; min-height: 44px; min-width: 44px; font-size: var(--t-s); color: var(--soft); text-align: right; } button.pct { text-decoration: underline; text-underline-offset: 4px; } .pct.tweaked { color: var(--ink); font-weight: 700; } .weigh .tweak { justify-content: space-between; margin-left: -12px; font-size: var(--t-m); }
 
-.pass { display: flex; flex-direction: column; }
-/* The ticket rail: a steel bar the first row of tickets tucks under. */
-.rail { position: relative; z-index: 2; height: 10px; margin: 0 -8px; border-radius: 3px; background: #A9AFB5; border-bottom: 2px solid #7D848B; }
-.tickets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; margin-top: -5px; filter: drop-shadow(0 1px 1px rgba(42, 46, 51, .12)) drop-shadow(0 3px 8px rgba(42, 46, 51, .06)); }
-/* Before the kitchen has ever answered on this phone: one plain line under the rail, no tickets. */
-.tickets.wait { display: block; margin-top: 0; filter: none; }
-.day {
-  position: relative; display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 128px;
-  padding: 16px 12px calc(12px + var(--zz) / 2); border: 0; background: var(--paper); text-align: left;
-}
-.day-when {
-  display: flex; align-items: baseline; gap: 5px; padding-bottom: 7px; border-bottom: 1.5px dashed var(--dash);
-  font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; letter-spacing: .03em; line-height: 1;
-}
-.day-when b { font-size: 18px; font-weight: 800; }
-.day-when span { font-size: 18px; color: var(--muted2); }
-.day.today .day-when b { color: var(--today); }
-/* Tonight: a red edge just under the rail. */
-.day.today::before { content: ''; position: absolute; left: 0; right: 0; top: 5px; height: 3px; background: var(--tomato); transform-origin: 0 50%; }
-.slot { position: relative; display: flex; flex-direction: column; min-width: 0; }
-.slot > .day { flex-grow: 1; }
-.day { transition: scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease), background-color var(--t-move) var(--ease); }
-/* Tonight's dinner, cooked: a ring that fills with a tick. */
-.cook-btn {
-  position: absolute; top: 9px; right: 4px; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 999px; background: none;
-  display: flex; align-items: center; justify-content: center; color: var(--faint);
-  transition: color var(--t-move) var(--ease), scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease);
-}
-/* Tap areas. Where a control is drawn smaller than 44px, an unseen ::after makes up the rest,
- * so the look stays and a messy thumb still lands. */
-.cook-btn::after { content: ''; position: absolute; inset: -2px; }
-.cook-btn.on { color: var(--done-text); }
-/* A struck line draws from left to right, once, when it is struck: the words go small grey (quiet),
- * the line through them is the done green. Cooked, ticked off, had, an ingredient that is out. */
-.ttl.struck {
-  color: var(--muted2);
-  background: linear-gradient(var(--done-text), var(--done-text)) 0 58% / 100% 1.5px no-repeat;
-  -webkit-box-decoration-break: clone; box-decoration-break: clone;
-}
-.ttl.draw { animation: draw var(--t-move) var(--ease-out) both; }
-@keyframes draw { from { background-size: 0 1.5px; } }
-.day-what { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex-grow: 1; }
-/* One line per meal: the meal's name over what it is, servings on the right. */
-.meal { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline; }
-.meal-name { grid-column: 1 / -1; font-size: 11px; font-weight: 700; font-stretch: var(--semi); letter-spacing: .08em; text-transform: uppercase; color: var(--muted2); }
-.meal-what { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-.day-title { font-size: 19px; font-weight: 700; font-stretch: var(--semi); line-height: 1.12; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
-/* A narrow phone: the name gets the whole ticket, servings go under it. */
-@media (max-width: 359px) { .day-title { font-size: 17px; } .h1 { font-size: 40px; } .meal { grid-template-columns: minmax(0, 1fr); } .day-side { justify-self: start; } }
-.meal:not(.meal-dinner) .day-title { font-size: 15px; font-weight: 600; color: var(--muted); }
-.day-title.empty { color: var(--muted2); font-weight: 600; }
-.day-title.pizza { color: var(--tomato); font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; font-size: 22px; letter-spacing: .01em; }
-.day-title.gone { color: var(--muted2); font-style: italic; font-weight: 500; }
-.day-side { font-size: 14px; font-weight: 700; font-stretch: var(--narrow); color: var(--muted2); white-space: nowrap; }
-.away { align-self: flex-start; font-size: 11px; font-weight: 800; font-stretch: var(--semi); letter-spacing: .06em; text-transform: uppercase; color: var(--tomato); border: 1.5px solid currentColor; border-radius: 3px; padding: 0 5px; white-space: nowrap; }
-/* A day gone by, and tonight once cooked, go quiet: every word on the ticket in small grey
- * (5.6:1 on paper). Quiet is a colour here, never opacity, which took the day number to 2.6:1.
- * Tonight keeps its red day name and edge. */
-.day.past .day-when b, .day.past .day-title, .day.cooked .day-title, .day.past .pillv, .day.cooked .pillv, .day.past .away, .day.cooked .away { color: var(--muted2); }
-/* Its paper still sinks into the counter as it did (paper at 62% over the counter); only the words are no longer faded. */
-.day.past, .day.cooked { background: rgba(255, 255, 255, .62); }
-/* An empty day is an empty clip on the rail: no paper yet. */
-.day.empty { background: transparent; border: 2px dashed #BCC1C6; -webkit-mask: none; mask: none; }
-.day.empty .day-when { border-bottom-color: transparent; }
-.day-title.empty { display: flex; color: #9AA1A8; }
-/* The eighth slot: how many dinners, and what is left to buy; it opens Shopping. */
-.tk-total {
-  display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; min-height: 128px; padding: 14px 14px;
-  border: 0; border-radius: 4px; background: var(--tomato-bg); color: var(--tomato-ink); text-align: left;
-}
-.tk-total b { font-size: 56px; font-weight: 800; font-stretch: 65%; line-height: .8; color: var(--tomato); }
-.tk-go { display: inline-flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 800; font-stretch: var(--narrow); }
-.tk-go .ico { stroke-width: 2; }
-/* All bought: the kit tick takes the number's place, centred on the cart. */
-.tk-go .num .ico { display: block; }
-/* A number that changed turns over: the new one comes up from below. */
-.num { display: inline-block; overflow: hidden; vertical-align: bottom; padding-top: .08em; }
-.tick { display: inline-block; animation: turn var(--t-move) var(--ease) backwards; }
-.tick2 { display: inline-block; animation: turn2 var(--t-move) var(--ease) backwards; }
-@keyframes turn { from { transform: translateY(40%); opacity: 0; } }
-@keyframes turn2 { from { transform: translateY(40%); opacity: 0; } }
+/* ---------- The form ---------- */
+.head { display: flex; align-items: center; min-height: 60px; padding: 0 var(--side); }
+.form-body { display: grid; gap: 16px; padding: 16px var(--side) 18px; background: var(--band); } .field { display: grid; gap: 6px; min-width: 0; } .cap { font-weight: 650; } .field-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.form input:not([type="checkbox"]), .form textarea { width: 100%; min-width: 0; min-height: 48px; padding: 11px 12px; border: 0; border-radius: var(--r); background: var(--ground); -webkit-appearance: none; appearance: none; } .form textarea { line-height: 1.4; resize: vertical; } .form ::placeholder { color: var(--soft); opacity: 1; } .form input:focus, .form textarea:focus { outline: 3px solid var(--act); outline-offset: -3px; }
+.ing-rows { display: grid; gap: 6px; } .ing { display: grid; grid-template-columns: 3.6rem 4rem minmax(0, 1fr) 40px; gap: 6px; } .ing-sec { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 6px; margin-top: 10px; } .ing-sec input { font-weight: 650; } .ing-del { display: grid; place-items: center; min-height: 48px; color: var(--soft); }
+.ing-adds { display: flex; gap: 8px; margin-top: -8px; } .ing-adds .btn { flex: 1; min-height: 48px; padding: 0 8px; font-size: 1rem; } .form-error { color: var(--bad); font-weight: 650; } .form > .actions { padding: 14px var(--side); }
 
-/* ---------- Shopping: one ticket per aisle, walked one at a time ---------- */
-.shop-head { flex-wrap: wrap; row-gap: 14px; }
-.shop-side { display: flex; align-items: center; gap: 10px; }
-#shopLeftN { white-space: nowrap; }
-#shopLeftN small { margin-left: 8px; font-size: 20px; letter-spacing: .02em; color: var(--muted2); }
-.add {
-  flex-basis: 100%; display: flex; gap: 8px; align-items: center; padding: 4px 4px 4px 14px;
-  background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; margin-top: -2px;
-}
-.add input { flex-grow: 1; min-width: 0; min-height: 44px; border: 0; background: none; font-size: 16px; padding: 8px 0; outline: none; }
-.add input::placeholder { color: var(--muted2); }
-.add-btn { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 9px; background: var(--tomato); color: #fff; font-size: 24px; line-height: 1; padding: 0; flex-shrink: 0; }
-.add:not([hidden]) { animation: show var(--t-move) var(--ease) backwards; }
-@keyframes show { from { opacity: 0; transform: translateY(-4px); } }
-/* The rail, with a clip for each ticket: the one on screen wide, the done ones red. */
-.shop-pass { margin-bottom: -14px; }
-/* Each clip takes up to 44px of the rail's width (less when there are many), and answers from
- * above the rail down to its own foot: 44px tall, over the rail, with nothing else under it. */
-.pips { display: flex; justify-content: center; margin-top: -5px; }
-.pip { position: relative; flex: 0 1 44px; min-width: 20px; height: 34px; padding: 0; border: 0; background: none; }
-.pip::after { content: ''; position: absolute; left: 0; right: 0; top: -10px; bottom: 0; z-index: 3; }
-.pip::before {
-  content: ''; position: absolute; top: 0; left: 50%; width: 18px; height: 12px; margin-left: -9px; border-radius: 0 0 4px 4px; background: #B5BAC0;
-  transition: width var(--t-move) var(--ease), margin var(--t-move) var(--ease), background var(--t-move) var(--ease);
-}
-.pip.on::before { width: 28px; margin-left: -14px; background: var(--steel); }
-.pip.done::before { background: var(--done); }
-.pip.on.done::before { background: var(--done-text); }
-.shop-tickets { display: flex; flex-direction: column; gap: 14px; }
-.sticket { display: flex; flex-direction: column; padding: 16px 18px calc(24px + var(--zz) / 2); background: var(--paper); touch-action: pan-y; }
-.sticket.in-r, .sticket.in-r2 { animation: in-r var(--t-move) var(--ease) backwards; }
-.sticket.in-l, .sticket.in-l2 { animation: in-l var(--t-move) var(--ease) backwards; }
-@keyframes in-r { from { opacity: 0; transform: translateX(16px); } }
-@keyframes in-l { from { opacity: 0; transform: translateX(-16px); } }
-.st-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 2px dashed var(--dash); }
-.st-name { display: flex; align-items: center; gap: 8px; font-size: 24px; font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; letter-spacing: .02em; line-height: 1; }
-.st-n { font-size: 16px; font-weight: 800; font-stretch: var(--narrow); color: var(--muted2); }
-.slines { display: flex; flex-direction: column; }
-/* A finished ticket goes quiet: its names and amounts in small grey, not faded. */
-.sticket.done .sname, .sticket.done .sqty { color: var(--muted2); }
-.sline { display: flex; align-items: center; gap: 6px; min-height: 56px; border-bottom: 1.5px dashed var(--row); }
-.stick { flex-grow: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0; border: 0; background: none; text-align: left; }
-.sname { flex-grow: 1; min-width: 0; font-size: 18px; font-weight: 500; overflow-wrap: anywhere; }
-.sqty { flex-shrink: 0; font-size: 16px; font-weight: 800; font-stretch: 78%; color: var(--muted); text-align: right; white-space: nowrap; transition: color var(--t-move) var(--ease); }
-.stick[aria-checked="true"] .sqty, .sline.have .sqty { color: var(--muted2); }
-.sline.home .sqty { margin-right: 6px; }
-.hv, .nd {
-  flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px; background: var(--ground); color: var(--ink);
-  display: flex; align-items: center; justify-content: center;
-  transition: background-color var(--t-move) var(--ease), color var(--t-move) var(--ease), scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease);
-}
-.nd { color: var(--tomato); }
-.hv.on { background: var(--done); color: var(--on-done); }
-.nd.on { background: var(--tomato); color: #fff; }
-.always { min-height: 44px; padding: 0 6px; border: 0; background: none; flex-shrink: 0; white-space: nowrap; font-size: 13px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--faint); }
-.sdel { width: 44px; height: 44px; margin-right: -12px; border: 0; background: none; color: var(--faint); padding: 0; flex-shrink: 0; }
-/* What is always in the house: small chips under Got these?, a tap puts one back on the list. */
-.staples { display: flex; flex-wrap: wrap; gap: 8px 6px; padding-top: 14px; }
-.staple::after { content: ''; position: absolute; inset: -5.5px 0; }
-.staple { position: relative; min-width: 44px; min-height: 36px; padding: 0 12px; border: 1.5px dashed var(--dash); border-radius: 999px; background: none; color: var(--muted2); font-size: 14px; }
-.tnav { display: flex; justify-content: space-between; }
-/* The aisle arrows come last on the page: before it is scrolled, the tab bar can cover their lower
- * part. Each also answers 18px higher, in the empty gap above, so what shows is still 44px tall. */
-.tnav .round { position: relative; }
-.tnav .round::after { content: ''; position: absolute; inset: -18px 0 0; }
-.alldone { display: flex; align-items: center; justify-content: space-between; color: var(--done-text); animation: show var(--t-move) var(--ease) backwards; }
-.alldone > .ico { width: 40px; height: 40px; stroke-width: 2; }
-.empty-note { margin: 0; padding: 18px 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+/* ---------- Cooking ---------- */
+.cook { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; padding-top: var(--safe-t); background: var(--ground); animation: in var(--fast) ease-out; }
+.cook-bar { display: flex; align-items: center; min-height: 54px; padding: 0 4px 0 var(--side); } .cook-bar b { flex: 1; min-width: 0; }
+.prev { flex: none; height: 3.2rem; padding: 0 var(--side) 0 14px; background: var(--band); color: var(--soft); display: flex; align-items: center; gap: 6px; overflow: hidden; } .prev span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.now { flex: 1; min-height: 0; overflow-y: auto; overflow-x: clip; overscroll-behavior: contain; display: flex; flex-direction: column; background: var(--hot); border-top: var(--gap) solid var(--ground); padding: 0 var(--side) 18px; }
+.cook-plate { flex: none; width: min(330px, 36dvh); margin: -28px -76px 18px auto; } .cook-plate .plate svg { background: var(--rim); }
+.slot { fill: var(--slot); } .halo { fill: none; stroke: none; } .halo.on { stroke: var(--act); stroke-width: 2.5; stroke-linejoin: round; } .piece { opacity: 0; transition: opacity var(--slow) var(--ease); } .piece.on { opacity: 1; }
+.cook-text { font-weight: 550; } .cook-text p { text-wrap: pretty; } .step-big { font-size: 2.1rem; line-height: 1.08; letter-spacing: -0.022em; } .step-mid { font-size: 1.7rem; line-height: 1.14; letter-spacing: -0.018em; } .step-long { font-size: 1.36rem; line-height: 1.24; } .cook-text .amt { white-space: nowrap; } .cook-list { padding-top: 10px; font-weight: 400; } .cook-list .ings { font-size: var(--t-l); } .cook-list [aria-pressed="true"] { color: var(--ink); opacity: 0.62; }
+.clocks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; padding-top: 18px; } .clocks:empty { display: none; } .clock { display: inline-flex; align-items: center; gap: 9px; min-height: 52px; padding: 0 18px 0 14px; border-radius: var(--r); background: var(--ground); font-size: var(--t-b); font-weight: 650; } .clock.run { background: var(--act); color: var(--act-ink); } .clock.up { color: var(--on); }
+.next { flex: none; display: flex; align-items: center; gap: 14px; min-height: 5.2rem; padding: 12px var(--side) calc(12px + var(--safe-b)); background: var(--act); color: var(--act-ink); } .next:active { background: var(--act-up); } .next > span { flex: 1; min-width: 0; } .next b { display: block; font-size: 1.35rem; } .next small { display: block; font-size: 1rem; color: var(--off); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .next small:empty, .next.last .ico { display: none; }
 
-/* ---------- Buttons ---------- */
-.btn { min-height: 50px; padding: 0 22px; border-radius: 12px; font-size: 16px; font-weight: 700; border: 0; }
-.btn-red { background: var(--tomato); color: #fff; }
-.btn-ink { background: var(--steel); color: #fff; }
-.btn-line { background: var(--paper); border: 1px solid var(--rule); color: var(--ink); font-weight: 600; }
-.btn-soft { background: var(--paper); border: 1.5px solid var(--tomato); color: var(--tomato-ink); }
-.btn-small { min-height: 44px; padding: 0 16px; font-size: 15px; }
-.btn-mid { min-height: 44px; padding: 0 14px; font-size: 15px; }
-.grow { flex-grow: 1; }
-.actions { display: flex; gap: 10px; }
-.link-red { align-self: flex-start; min-height: 44px; margin-top: 4px; border: 0; background: none; padding: 0; color: var(--tomato-ink); font-size: 15px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--tomato-line); }
+/* ---------- Tabs, and what floats over the page ---------- */
+.tabs { position: fixed; inset: auto 0 0; z-index: 20; display: flex; justify-content: center; padding-bottom: var(--safe-b); background: var(--act); } .tab { flex: 1; max-width: 300px; height: var(--tabs); font-size: var(--t-b); font-weight: 650; text-align: center; color: var(--off); } .tab[aria-current] { color: var(--on); }
+.going { position: fixed; z-index: 19; inset: auto 0 calc(var(--tabs) + var(--safe-b)); max-width: 600px; margin-inline: auto; display: flex; align-items: center; background: var(--act-up); color: var(--act-ink); } .going-open { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 10px; padding-left: var(--side); font-weight: 650; } .going-open span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .going-open b { margin-left: auto; padding-right: 4px; white-space: nowrap; color: var(--on); }
+.toast { position: fixed; z-index: 60; inset: auto 12px calc(var(--tabs) + 10px + var(--safe-b)); max-width: 576px; margin-inline: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; padding: 6px 6px 6px 16px; border-radius: var(--r); background: var(--ground); font-weight: 600; box-shadow: 0 2px 14px rgb(51 19 41 / 0.35); animation: in var(--fast) ease-out; } .app:has(.going:not([hidden])) .toast { bottom: calc(var(--tabs) + 62px + var(--safe-b)); } .app:has(.cook:not([hidden])) .toast { bottom: calc(6rem + var(--safe-b)); } .toast button { min-height: 46px; padding: 0 18px; border-radius: 9px; background: var(--act); color: var(--act-ink); font-weight: 650; }
+.sync { position: fixed; z-index: 30; top: calc(8px + var(--safe-t)); left: 50%; transform: translateX(-50%); min-height: 44px; padding: 0 16px; border-radius: 22px; background: var(--act); color: var(--act-ink); font-size: var(--t-s); font-weight: 650; white-space: nowrap; } .sync.bad { background: var(--bad); }
+.sheet-wrap { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: in var(--fast) ease-out; } .scrim { position: absolute; inset: 0; background: var(--veil); } .sheet { position: relative; width: 100%; max-width: 600px; max-height: 88dvh; overflow-y: auto; background: var(--ground); padding: 6px var(--side) calc(20px + var(--safe-b)); } .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-right: -14px; } .sheet-head h2 { font-size: 1.7rem; letter-spacing: -0.03em; }
+.closing { opacity: 0; transition: opacity var(--t-exit) ease-out; }
+.nocode { max-width: 420px; margin: 20vh auto 0; padding: 0 var(--side); } .nocode p { margin-top: 12px; }
 
-/* ---------- Recipes ---------- */
-#recipesHome { display: flex; flex-direction: column; gap: 16px; }
-.round-ink { background: var(--tomato); color: #fff; border-color: var(--tomato); }
-.round-ink .ico, .add-btn .ico { stroke-width: 2; }
-/* The day sheet's recipe picker keeps .find; this is the Recipes tab's own search. */
-.find { flex-grow: 1; min-width: 0; min-height: 44px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 12px; background: var(--paper); font-size: 16px; }
-.search {
-  display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 14px;
-  background: var(--paper); border: 1px solid var(--rule); border-radius: 12px; color: var(--muted2);
-}
-.search:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
-.search-input { flex-grow: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; font-size: 16px; color: var(--ink); outline: none; }
-.search-input::placeholder { color: var(--muted); }
-/* The list is an index: a big condensed letter over its own strip of tickets, with a thumb
- * index down the right edge. */
-.book { display: grid; grid-template-columns: minmax(0, 1fr) 34px; column-gap: 6px; margin-right: -14px; }
-.pages { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
-.idx { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.idx-letter { margin: 0; padding-left: 2px; font-weight: 800; font-stretch: var(--narrow); font-size: 34px; line-height: .9; color: var(--tomato); }
-.found-n { margin: 0; }
-.idx > .card { border-radius: 0; padding-bottom: calc(var(--zz) / 2); -webkit-mask: var(--torn); mask: var(--torn); }
-.entry {
-  position: relative; display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%;
-  min-height: 54px; padding: 10px 14px; border: 0; background: var(--paper); text-align: left;
-}
-.entry + .entry::before { content: ''; position: absolute; top: 0; left: 14px; right: 14px; border-top: 1.5px dashed var(--row); }
-.e-title { min-width: 0; font-size: 17px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
-.leaf { display: inline-block; margin-left: 7px; vertical-align: -1px; fill: none; stroke: var(--basil); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.e-time { flex-shrink: 0; font-size: 14px; font-weight: 700; font-stretch: var(--semi); color: var(--muted2); white-space: nowrap; }
-.entry:focus-visible { outline-offset: -3px; border-radius: 4px; }
-
-/* The thumb index stays in view while a long page scrolls. */
-.thumbs {
-  position: sticky; top: calc(var(--safe-t) + 10px); align-self: start;
-  display: flex; flex-direction: column; height: min(600px, calc(100dvh - var(--safe-t) - var(--safe-b) - 280px)); min-height: 300px;
-  touch-action: none; -webkit-user-select: none; user-select: none;
-}
-.thumb {
-  flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 0 0 0 3px; border: 0;
-  border-radius: 6px 0 0 6px; background: none; font-size: 13px; font-weight: 800; font-stretch: var(--narrow); line-height: 1; color: var(--ink);
-}
-.thumb.on { background: var(--tomato); color: #fff; }
-.thumb.empty { color: var(--faint); font-weight: 500; }
-.thumb:focus-visible { outline-offset: -2px; }
-.thumb-bubble {
-  position: fixed; z-index: 30; width: 64px; height: 64px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
-  background: var(--tomato); color: #fff; font-size: 38px; font-weight: 800; font-stretch: var(--narrow); box-shadow: 0 6px 18px rgba(20, 21, 24, .25); pointer-events: none;
-}
-.thumb-bubble.dim { opacity: .55; }
-/* List or flip: two drawn icons on the seg track, next to the add button. */
-.seg.book-mode { grid-template-columns: repeat(2, 44px); margin: 0 0 0 auto; align-self: flex-end; }
-.book-mode button { min-height: 38px; display: flex; align-items: center; justify-content: center; color: var(--muted2); }
-.book-mode button[aria-checked="true"] { color: var(--ink); }
-#recipesHome > .head { align-items: flex-end; }
-/* Flip through: one torn ticket per recipe, hung from the rail, swiped sideways. The one in the
- * middle is in full; its neighbours wait a step back. */
-.flip-wrap { display: flex; flex-direction: column; margin: 0 -18px; }
-.flip-wrap > .rail { margin: 0 10px; }
-.flip {
-  display: flex; gap: 12px; margin-top: -5px; padding: 0 9% 6px; scroll-padding: 0 9%; overflow-x: auto; overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory; scrollbar-width: none; outline: none;
-  filter: drop-shadow(0 1px 1px rgba(42, 46, 51, .12)) drop-shadow(0 3px 8px rgba(42, 46, 51, .06));
-}
-.flip::-webkit-scrollbar { display: none; }
-.flip:focus-visible .fcard.on { outline: 2px solid var(--ink); outline-offset: -4px; }
-.fcard {
-  flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; display: flex; flex-direction: column; gap: 12px;
-  min-height: 340px; max-height: 68vh; overflow: hidden; padding: 22px 20px calc(24px + var(--zz) / 2); border: 0; background: var(--paper); text-align: left;
-  -webkit-mask: var(--torn); mask: var(--torn);
-  transform: scale(.95); opacity: .55; transform-origin: 50% 0;
-  transition: transform var(--t-move) var(--ease), opacity var(--t-move) var(--ease), scale var(--t-press) var(--ease);
-}
-.fcard.on { transform: none; opacity: 1; }
-.f-top { display: flex; align-items: center; gap: 10px; padding-bottom: 12px; border-bottom: 2px dashed var(--dash); }
-.f-letter { font-size: 34px; font-weight: 800; font-stretch: var(--narrow); line-height: .9; color: var(--tomato); }
-.f-top .leaf { margin: 0; }
-.f-time { margin-left: auto; font-size: 15px; font-weight: 700; font-stretch: var(--semi); color: var(--muted2); }
-.f-title { font-size: clamp(28px, 9vw, 38px); -webkit-hyphens: auto; hyphens: auto; overflow-wrap: break-word; font-weight: 800; font-stretch: var(--narrow); line-height: .95; text-transform: uppercase; }
-.f-sub { margin-top: -6px; font-size: 16px; font-weight: 600; color: var(--muted); }
-.f-ings { font-size: 17px; line-height: 1.6; color: var(--muted); }
-.f-more { color: var(--faint); font-weight: 700; }
-.f-foot { margin-top: auto; font-size: 12px; font-weight: 700; font-stretch: var(--semi); letter-spacing: .1em; text-transform: uppercase; color: var(--steel-ink); }
-.flip-nav { display: flex; align-items: center; justify-content: space-between; padding: 8px 18px 0; }
-.flip-at { font-size: 17px; font-weight: 800; font-stretch: var(--narrow); color: var(--muted2); font-variant-numeric: tabular-nums; }
-.day:focus-visible, .pick:focus-visible, .planday:focus-visible, .tk-total:focus-visible { outline-offset: -3px; }
-
-/* A recipe is the ticket you cook from: read at arm's length, amounts in one hard column. */
-.detail { display: flex; flex-direction: column; gap: 16px; }
-.day-bar { display: flex; align-items: center; gap: 12px; }
-.day-bar-what { flex-grow: 1; min-width: 0; font-size: 16px; font-weight: 800; font-stretch: var(--semi); text-transform: uppercase; letter-spacing: .03em; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rcard { display: flex; flex-direction: column; gap: 10px; padding: 22px 18px calc(26px + var(--zz) / 2); background: var(--paper); }
-.rcard h1 { margin: 0 0 4px; font-weight: 800; font-stretch: var(--narrow); font-size: 40px; line-height: .95; text-transform: uppercase; overflow-wrap: anywhere; }
-.h1-sub { margin: -6px 0 4px; font-size: 16px; font-weight: 600; color: var(--muted); }
-.rmeta-row { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; border-bottom: 2px dashed var(--dash); font-size: 15px; font-weight: 600; color: var(--muted); flex-wrap: wrap; }
-/* The buttons fill the 44px track (they have no fill of their own, so it looks as it did). */
-.stepper { display: inline-flex; align-items: center; gap: 3px; background: var(--seg); border-radius: 12px; padding: 0; flex-shrink: 0; }
-.stepper button { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; font-size: 22px; color: var(--ink); padding: 0; }
-.stepper span { min-width: 24px; text-align: center; font-size: 18px; font-weight: 800; font-stretch: var(--narrow); color: var(--ink); }
-.settings .stepper span { min-width: 40px; }
-.rcard .label { margin-top: 12px; }
-.ings { margin: 0; padding: 0; list-style: none; }
-.ings li { display: grid; grid-template-columns: 5.6em minmax(0, 1fr); gap: 14px; padding: 10px 0; border-bottom: 1.5px dashed var(--row); font-size: 17px; line-height: 1.3; }
-.ings .q { text-align: right; font-weight: 800; font-stretch: var(--semi); color: var(--ink); }
-.ing-sub { margin: 16px 0 0; font-size: 13px; font-weight: 800; font-stretch: var(--semi); letter-spacing: .08em; text-transform: uppercase; color: var(--tomato-ink); }
-.steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 14px; }
-.steps li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; font-size: 17px; line-height: 1.5; }
-.steps .n { font-weight: 800; font-stretch: var(--narrow); font-size: 24px; line-height: 1.05; color: var(--tomato); }
-.notes { margin: 0; font-size: 16px; line-height: 1.5; white-space: pre-line; color: var(--muted); }
-.day-bar .grow { flex-grow: 1; }
-.srv { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 44px; font-size: 18px; font-weight: 800; font-stretch: var(--narrow); }
-.rtime { display: inline-flex; align-items: center; gap: 5px; }
-/* An ingredient taps off once it is out; a step taps on to keep your place. */
-.ings-tap li { display: block; padding: 0; }
-.ings-tap button { display: grid; grid-template-columns: 5.6em minmax(0, 1fr); gap: 14px; width: 100%; padding: 11px 0; border: 0; background: none; text-align: left; font-size: 17px; line-height: 1.3; }
-.ings-tap .q { transition: color var(--t-move) var(--ease); }
-.ings-tap button[aria-pressed="true"] .q { color: var(--muted2); }
-.steps-tap { gap: 4px; }
-.steps-tap li { margin: 0 -10px 0 -8px; padding: 10px 10px 10px 8px; border-radius: 6px; cursor: pointer; transition: background var(--t-move) var(--ease), box-shadow var(--t-move) var(--ease), opacity var(--t-move) var(--ease), scale var(--t-press) var(--ease); }
-/* A step gives a little when pressed, like a button; not when the press is on its timer. */
-.steps-tap li:active:not(:has(.tmr:active)) { scale: var(--press); }
-.steps-tap li.at { background: var(--ground); box-shadow: inset 3px 0 0 var(--tomato); }
-/* Steps already done: small grey, their amounts off the red wash. A timer keeps its own colours. */
-.steps-tap li.past, .steps-tap li.past .n { color: var(--muted2); }
-.steps-tap li.past .amt { background: var(--ground); color: var(--muted2); }
-/* Amounts where they are used, and times that start a timer. */
-.amt { font-weight: 700; background: var(--tomato-bg); color: var(--tomato-ink); border-radius: 4px; padding: 1px 5px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-/* A timer pill sits in a sentence, 30px tall: it answers 7px above and below as well. Its own
- * box stays on top of a neighbour's margin, so a pill is never answered for by the one under it. */
-.tmr::before { content: ''; position: absolute; inset: 0; z-index: 2; }
-.tmr::after { content: ''; position: absolute; inset: -7px 0; z-index: 1; }
-.tmr {
-  position: relative; display: inline-flex; align-items: center; gap: 5px; vertical-align: 1px; min-height: 30px; padding: 0 11px 0 9px; border: 0; border-radius: 999px;
-  background: var(--steel); color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums;
-  transition: background-color var(--t-move) var(--ease), scale var(--t-press) var(--ease), opacity var(--t-press) var(--ease);
-}
-.tmr.run { background: var(--tomato); }
-.tmr.up { background: var(--done-text); }
-.cook-cta {
-  position: sticky; bottom: calc(96px + var(--safe-b)); z-index: 5; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 56px;
-  font-size: 20px; font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; letter-spacing: .05em; box-shadow: 0 6px 18px rgba(210, 58, 47, .25);
-}
-.confirm { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 4px; background: var(--tomato-bg); color: var(--tomato-ink); font-size: 15px; line-height: 1.4; }
-.confirm .actions .btn { min-height: 44px; }
-
-/* Cook: one step fills the screen, swipe up for the next; the screen stays awake. */
-.cook { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--ground); }
-.cook-top { display: flex; align-items: center; gap: 12px; padding: calc(10px + var(--safe-t)) 16px 10px; }
-.cook-title { flex-grow: 1; min-width: 0; font-size: 16px; font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cook-at { font-size: 15px; font-weight: 800; font-stretch: var(--narrow); color: var(--tomato-ink); white-space: nowrap; }
-.cook-pages { flex-grow: 1; overflow-y: auto; scroll-snap-type: y mandatory; overscroll-behavior: contain; }
-.cook-page {
-  min-height: calc(100% - 24px); margin: 0 12px 24px; scroll-snap-align: start; scroll-snap-stop: always; scroll-margin-top: 0;
-  display: flex; flex-direction: column; gap: 18px; padding: 26px 20px calc(30px + var(--zz) / 2 + var(--safe-b));
-  background: var(--paper); -webkit-mask: var(--torn); mask: var(--torn);
-}
-.cook-n { padding-bottom: 14px; border-bottom: 2px dashed var(--dash); font-weight: 800; font-stretch: var(--narrow); font-size: 96px; line-height: .8; color: var(--tomato); }
-.cook-text { margin: 0; font-size: 27px; font-weight: 500; line-height: 1.35; }
-.cook-page .ings li { font-size: 20px; }
-.cook-next { margin-top: auto; font-size: 14px; font-weight: 700; color: var(--muted2); }
-.cook-done { margin-top: 8px; }
-
-/* ---------- Recipe form ---------- */
-.form { display: flex; flex-direction: column; gap: 16px; }
-.form-card { padding: 18px 16px; gap: 14px; overflow: visible; }
-.field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.field input, .field textarea, .ing input, .ing select {
-  width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #C3C8CD; border-radius: 10px; background: #fff; font-size: 16px;
-}
-.field textarea { resize: vertical; line-height: 1.45; }
-.field input::placeholder, .field textarea::placeholder, .ing input::placeholder, .find::placeholder, .write input::placeholder { color: var(--muted2); }
-.field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.check-row { display: flex; justify-content: space-between; align-items: center; min-height: 52px; font-size: 16px; }
-.check-row input { width: 24px; height: 24px; accent-color: var(--ink); margin: 0; }
-.ing-rows { display: flex; flex-direction: column; gap: 10px; margin-top: -6px; }
-.ing { display: grid; grid-template-columns: 52px 82px minmax(0, 1fr) 40px; gap: 6px; padding-bottom: 10px; border-bottom: 1.5px dashed var(--row); }
-.ing input { padding: 9px 8px; }
-.ing select { grid-column: 1 / span 3; min-height: 44px; padding: 6px 8px; font-size: 14px; color: var(--muted); background: var(--ground); }
-.ing-sec { display: grid; grid-template-columns: minmax(0, 1fr) 40px; gap: 6px; margin-top: 8px; }
-.ing-sec input { width: 100%; min-height: 44px; padding: 9px 12px; border: 1px solid #C3C8CD; border-radius: 10px; background: var(--ground); font-size: 16px; font-weight: 700; color: var(--tomato-ink); }
-.ing-sec input::placeholder { color: var(--muted2); }
-.ing-adds { display: flex; flex-wrap: wrap; gap: 8px; }
-.ing-del { position: relative; width: 40px; height: 44px; border: 0; background: none; color: var(--muted2); font-size: 22px; padding: 0; }
-.ing-del::after { content: ''; position: absolute; inset: 0 -2px; }
-.form-error { margin: 0; color: var(--tomato-ink); font-size: 15px; font-weight: 600; }
-
-/* ---------- Dough ---------- */
-.dough-grid, .dough-a, .dough-b { display: flex; flex-direction: column; gap: 16px; }
-.settings { padding: 4px 16px; overflow: visible; }
-.set-row { display: flex; justify-content: space-between; align-items: center; min-height: 58px; border-bottom: 1.5px dashed var(--row); font-size: 16px; font-weight: 600; }
-.seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; margin: 12px 0; background: var(--seg); border-radius: 12px; padding: 3px; }
-/* A segment answers over the track's own padding as well: 48px tall. */
-.seg button::after { content: ''; position: absolute; inset: -3px -1px; }
-.seg button { position: relative; min-height: 42px; border: 0; border-radius: 9px; background: none; font-size: 15px; font-weight: 600; color: var(--muted); }
-.seg button[aria-checked="true"] { background: var(--paper); font-weight: 800; color: var(--ink); box-shadow: 0 1px 2px rgba(20, 21, 24, .18); }
-.bigs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-.big { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; background: var(--paper); border-radius: 4px; }
-.big-red { background: var(--tomato); color: #fff; }
-.big-label { font-size: 12px; font-weight: 700; font-stretch: var(--semi); letter-spacing: .08em; text-transform: uppercase; color: var(--steel-ink); }
-.big-red .big-label { color: #fff; }
-.big-num { font-weight: 800; font-stretch: var(--narrow); font-size: 52px; line-height: .9; }
-.dough-rows { margin: 0; padding: 4px 16px calc(8px + var(--zz) / 2); list-style: none; background: var(--paper); }
-.drow { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; gap: 10px; align-items: baseline; padding: 12px 0; border-bottom: 1.5px dashed var(--row); font-size: 16px; }
-.drow:last-child { border-bottom: 0; }
-.drow b { font-weight: 800; font-stretch: var(--semi); font-size: 17px; }
-/* A small number with a big hit area: the padding is taken back by the margin. */
-.pct { justify-self: end; border: 0; background: none; padding: 14.5px 12px; margin: -14.5px -12px; min-width: 44px; text-align: right; font-size: 14px; font-weight: 600; color: var(--muted2); text-decoration: underline dotted var(--faint); text-underline-offset: 3px; }
-.pct.fixed { text-decoration: none; cursor: default; }
-.pct.tweaked { color: var(--tomato); font-weight: 800; }
-.tweak { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0 12px; border-bottom: 1.5px dashed var(--row); font-size: 14px; color: var(--muted); }
-.tweak .stepper span { min-width: 56px; }
-.night { display: flex; flex-direction: column; gap: 10px; padding: 16px; background: var(--paper); border-radius: 4px; color: var(--muted); }
-.night-label { font-size: 12px; font-weight: 800; font-stretch: var(--semi); letter-spacing: .1em; text-transform: uppercase; color: var(--tomato-ink); }
-.night-title { font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; font-size: 30px; line-height: .95; color: var(--ink); }
-.night-body { font-size: 15px; line-height: 1.45; }
-.night-date { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 15px; font-weight: 600; color: var(--ink); }
-.night-date input { min-height: 44px; padding: 6px 10px; border: 1px solid #C3C8CD; border-radius: 10px; background: var(--paper); font-size: 16px; }
-.night-btns { display: flex; gap: 8px; flex-wrap: wrap; }
-.toppings { padding: 14px 16px 16px; gap: 10px; overflow: visible; }
-.top-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.top-head .seg { grid-template-columns: repeat(2, auto); margin: 0; }
-.top-head .seg button { padding: 0 14px; }
-.top-note { margin: 0; font-size: 14px; color: var(--muted); }
-.top-list { display: flex; flex-direction: column; }
-.trow { display: flex; align-items: center; gap: 12px; min-height: 44px; border-bottom: 1.5px dashed var(--row); font-size: 16px; }
-.tname { flex-grow: 1; min-width: 0; overflow-wrap: anywhere; }
-.tqty { font-size: 15px; font-weight: 700; font-stretch: var(--semi); color: var(--muted); }
-.top-empty { padding: 6px 0; }
-.toppings .add { margin-top: 4px; background: var(--ground); border-color: transparent; }
-.bake { margin: 0; padding: 12px 14px; border-radius: 4px; background: var(--tomato-bg); font-size: 15px; line-height: 1.5; color: var(--ink); }
-.bake b { font-weight: 800; color: var(--tomato-ink); }
-.method summary { list-style: none; display: flex; align-items: center; min-height: 44px; cursor: pointer; font-size: 13px; font-weight: 800; font-stretch: var(--semi); letter-spacing: .1em; text-transform: uppercase; color: var(--steel-ink); }
-.method summary::-webkit-details-marker { display: none; }
-.method .steps { margin-top: 10px; }
-
-/* ---------- Sheet ---------- */
-.sheet-wrap { position: fixed; inset: 0; z-index: 40; }
-.scrim { position: absolute; inset: 0; background: rgba(42, 46, 51, .32); }
-.sheet {
-  position: absolute; left: 0; right: 0; bottom: 0; max-height: 88vh; max-height: 88dvh; overflow: auto;
-  background: var(--paper); border-radius: 16px 16px 0 0; padding: 20px 18px calc(20px + var(--safe-b));
-  display: flex; flex-direction: column; box-shadow: 0 -8px 30px rgba(20, 21, 24, .18); outline: none;
-}
-#sheetBody { display: flex; flex-direction: column; gap: 14px; }
-.sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.sheet-head h2 { margin: 0; font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; font-size: 34px; line-height: .95; }
-.sheet .set-row { min-height: 52px; }
-.write { display: flex; gap: 8px; align-items: center; padding: 4px 4px 4px 14px; background: #fff; border: 1px solid #C3C8CD; border-radius: 12px; }
-.write input { flex-grow: 1; min-width: 0; min-height: 44px; margin: -1px 0; border: 0; background: none; font-size: 16px; padding: 8px 0; outline: none; }
-.write .btn { position: relative; min-height: 42px; padding: 0 16px; font-size: 15px; border-radius: 9px; }
-.write .btn::after { content: ''; position: absolute; inset: -1px 0; }
-.picks { max-height: 38vh; overflow: auto; border: 1px solid var(--rule); border-radius: 12px; }
-.pick {
-  display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 14px;
-  border: 0; border-bottom: 1.5px dashed var(--row); background: var(--paper); text-align: left; font-size: 16px; font-weight: 500;
-}
-.pick:last-child { border-bottom: 0; }
-.pick.cur { background: var(--tomato-bg); font-weight: 700; }
-.pick .pillv { align-self: center; }
-.pick small { font-size: 13px; font-weight: 700; font-stretch: var(--semi); color: var(--muted2); white-space: nowrap; }
-.pick-all { color: var(--ink); font-weight: 800; }
-.pick-all .ico { color: var(--tomato); }
-.quick { align-self: flex-start; }
-.sheet-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-.sheet-actions .btn { min-height: 46px; }
-.planday { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; min-height: 54px; padding: 8px 14px; border: 0; border-bottom: 1.5px dashed var(--row); background: var(--paper); text-align: left; }
-.planday:last-child { border-bottom: 0; }
-.planday .day-when { padding: 0; border: 0; }
-.planday .day-when b, .planday .day-when span { font-size: 17px; }
-.planday.today { background: var(--tomato-bg); }
-.planday.today .day-when b { color: var(--today); }
-.planday .now { font-size: 15px; font-weight: 600; color: var(--muted); overflow-wrap: anywhere; }
-.planday .now.empty { color: var(--muted2); font-weight: 500; }
-
-/* ---------- Toast and sync ---------- */
-.toast {
-  position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(96px + var(--safe-b)); z-index: 50;
-  display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); padding: 12px 16px;
-  background: var(--ink); color: #fff; border-radius: 12px; font-size: 15px; box-shadow: 0 6px 20px rgba(20, 21, 24, .25);
-}
-.toast button { position: relative; min-height: 32px; border: 0; background: none; padding: 0; color: #FF8A7E; font-weight: 800; font-size: 15px; }
-.toast button::after { content: ''; position: absolute; inset: -12px -16px -12px -7px; }
-/* The sync pill sits on the right just above the tabs, where it covers no title and no button
- * (at the top it lay over the heading and the round buttons). It answers 44px tall. */
-.sync {
-  position: fixed; right: 12px; bottom: calc(90px + var(--safe-b)); z-index: 30; max-width: calc(100vw - 24px); border: 1px solid var(--rule); background: var(--paper);
-  color: var(--muted); border-radius: 8px; padding: 5px 12px; font-size: 13px; font-weight: 600;
-}
-.sync::after { content: ''; position: absolute; inset: -10px -1px; }
-.sync.bad { color: var(--tomato-ink); background: var(--tomato-bg); border-color: var(--tomato-line); }
-/* While it shows, what else lives down there moves up out of its way, and the page can
- * scroll its last control clear of it. */
-@media (max-width: 899px) {
-  .app:has(> .sync:not([hidden])) .toast { bottom: calc(134px + var(--safe-b)); }
-  .app:has(> .sync:not([hidden])) .cook-cta { bottom: calc(134px + var(--safe-b)); }
-  .app:has(> .sync:not([hidden])) .main { padding-bottom: calc(150px + var(--safe-b)); }
-}
-
-/* ---------- Laptop ---------- */
+/* ---------- Other screens ---------- */
+/* Short: Safari with its bars. */
+@media (max-height: 780px) and (max-width: 899px) { :root { --strip: 3rem; --tabs: 3.3rem; } .top { min-height: calc(15rem + var(--safe-t)); } .big { width: 270px; right: -84px; } }
+@media (max-width: 350px) { :root { --side: 16px; } .weigh li { gap: 8px; font-size: var(--t-b); } .weigh b { min-width: 4rem; font-size: var(--t-l); } .stepper output { min-width: 4.6rem; } .big { right: -120px; } .acts .btn { min-width: 84px; padding: 0 14px; } .strip { padding-right: 100px; } .peek .plate:first-child { display: none; } .grid { gap: 16px 8px; } .dish { font-size: 0.82rem; } }
 @media (min-width: 900px) {
-  .main { padding: 0; }
-  .app { max-width: 1280px; margin: 0 auto; padding: 32px 56px 48px; display: flex; flex-direction: column; gap: 28px; }
-  .top { display: flex; justify-content: space-between; align-items: center; }
-  .brand { font-weight: 800; font-stretch: var(--narrow); text-transform: uppercase; font-size: 34px; letter-spacing: .01em; }
-  .pills { display: flex; gap: 4px; background: var(--seg); border-radius: 12px; padding: 4px; }
-  .pill-tab { min-height: 40px; padding: 0 18px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-size: 15px; font-weight: 600; }
-  .pill-tab.on { background: var(--paper); color: var(--ink); font-weight: 800; box-shadow: 0 1px 2px rgba(20, 21, 24, .18); }
-  .tabs { display: none; }
-  .only-phone { display: none !important; }
-  .only-wide { display: inline; }
-
-  .plan.on { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; align-items: start; }
-  .plan:not(.on) { display: none; }
-  .plan .view { display: flex; gap: 16px; }
-  .plan .h1 { font-size: 42px; }
-  .plan .round { width: 40px; height: 40px; }
-  .tk-total { display: none; }
-  .tickets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-
-  .add { flex-basis: 100%; }
-
-  .view.narrow { max-width: 760px; width: 100%; margin: 0 auto; }
-  .dough-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px; align-items: start; }
-  #v-dough { max-width: 1000px; width: 100%; margin: 0 auto; }
-
-  .sheet-wrap { display: flex; align-items: center; justify-content: center; }
-  .sheet { position: relative; width: 480px; max-height: 84vh; border-radius: 16px; padding: 26px 24px 24px; }
-  .picks { max-height: 320px; }
-  .toast { bottom: 32px; }
-  .cook-cta { bottom: 24px; }
-  .sync { right: 24px; bottom: 24px; }
-  .flip-wrap { margin: 0; }
-  .fcard { flex-basis: 420px; }
-  .flip { padding: 0 calc(50% - 210px) 6px; scroll-padding: 0 calc(50% - 210px); }
-  .cook-page { max-width: 760px; margin: 0 auto; width: 100%; }
+  .page { max-width: 1040px; padding: calc(var(--tabs) + 20px) 0 90px; } .tabs { inset: 0 0 auto; padding: 0; } .tab { flex: none; width: 150px; } .going { inset: auto 0 0; } .toast { bottom: 24px; } .sync { top: 70px; }
+  .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px 18px; } .strip { height: 4.2rem; } .slice, .peek { right: 0; }
+  .top { min-height: 20rem; margin: 0; padding: 10px 28px 26px; } .big { width: 420px; right: -40px; top: -40px; }
+  .two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); background: var(--ground); } .form { max-width: 640px; margin-inline: auto; }
+  .cook > * { width: 100%; max-width: 760px; margin-inline: auto; } .cook-plate { margin-right: 0; margin-top: 12px; } .sheet-wrap { align-items: center; }
 }
-
-/* Cook: the soonest running timer, pinned to the top bar. */
-.cook-clock { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 10px; border-radius: 999px; background: var(--tomato); color: #fff; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cook-text .tmr { font-size: 22px; min-height: 42px; padding: 0 16px 0 13px; gap: 8px; vertical-align: 2px; }
-.cook-text .tmr svg { width: 15px; height: 15px; }
-.cook-text .tmr::after { inset: -1px 0; }
-.toast { z-index: 70; }
-/* The paper that grows from a ticket into its recipe (and back), under the tabs. */
-.ghost { position: fixed; z-index: 15; background: var(--paper); box-shadow: 0 6px 24px rgba(42, 46, 51, .12); pointer-events: none; }
-
-@media (prefers-reduced-motion: no-preference) {
-  /* Overlays come in from where they live and go back there when closed: in over --t-sheet, out
-   * over --t-exit (leaving is quicker), both on the kit's one curve. */
-  .sheet { animation: rise var(--t-sheet) var(--ease); }
-  @keyframes rise { from { transform: translateY(100%); } }
-  .sheet-wrap:not([hidden]) .scrim { animation: fade-in var(--t-sheet) var(--ease); }
-  .sheet-wrap.closing .sheet { animation: sink var(--t-exit) var(--ease) forwards; }
-  .sheet-wrap.closing .scrim { animation: fade-out var(--t-exit) var(--ease) forwards; }
-  @keyframes sink { to { transform: translateY(100%); } }
-  .cook:not([hidden]) { animation: cook-in var(--t-sheet) var(--ease); }
-  .cook.closing { animation: cook-out var(--t-exit) var(--ease) forwards; }
-  @keyframes cook-in { from { opacity: 0; transform: translateY(24px); } }
-  @keyframes cook-out { to { opacity: 0; transform: translateY(24px); } }
-  .toast:not([hidden]) { animation: toast-in var(--t-move) var(--ease); }
-  .toast.closing { animation: toast-out var(--t-exit) var(--ease) forwards; }
-  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 12px); } }
-  @keyframes toast-out { to { opacity: 0; transform: translate(-50%, 8px); } }
-  /* A tab or a screen in Recipes comes in with a few pixels of rise. The Week has its own settle. */
-  .view.on:not(#v-week), #recipesHome:not([hidden]), #recipeView:not([hidden]), #recipeForm:not([hidden]) { animation: view-in var(--t-move) var(--ease) backwards; }
-  @keyframes view-in { from { opacity: 0; transform: translateY(6px); } }
-  /* The tickets settle down from the rail, a few pixels, one just after the other; a switch of
-   * week or plan brings them in from its side. Tonight's red edge draws once they are in. */
-  .tickets.drop > * { animation: hang var(--t-move) var(--ease) backwards; }
-  .tickets.drop.from-r > * { animation-name: from-r; }
-  .tickets.drop.from-l > * { animation-name: from-l; }
-  .tickets.drop > :nth-child(2) { animation-delay: 32ms; } .tickets.drop > :nth-child(3) { animation-delay: 64ms; }
-  .tickets.drop > :nth-child(4) { animation-delay: 96ms; } .tickets.drop > :nth-child(5) { animation-delay: 128ms; }
-  .tickets.drop > :nth-child(6) { animation-delay: 160ms; } .tickets.drop > :nth-child(7) { animation-delay: 192ms; }
-  .tickets.drop > :nth-child(8) { animation-delay: 224ms; }
-  @keyframes hang { from { transform: translateY(-6px); opacity: 0; } }
-  @keyframes from-r { from { transform: translateX(12px); opacity: 0; } }
-  @keyframes from-l { from { transform: translateX(-12px); opacity: 0; } }
-  .tickets.drop .day.today::before { animation: edge var(--t-move) var(--ease-out) .36s backwards; }
-  @keyframes edge { from { transform: scaleX(0); } }
-  /* A dinner just planned: its paper fills the empty clip. */
-  .slot.fresh { animation: fill var(--t-move) var(--ease) backwards; }
-  @keyframes fill { from { opacity: 0; transform: scale(.96); } }
-}
-@media (prefers-reduced-motion: reduce) {
-  /* Nothing moves. The sheet, Cook and the toast fade in and out (150ms, from the tokens); a tap
-   * dims instead of giving; a strike, a number or a ticket that changed is simply there. */
-  .ttl.draw, .tick, .tick2, .sticket, .alldone, .add:not([hidden]) { animation: none !important; }
-  .fcard { transition: opacity var(--t-move) var(--ease); }
-  .sheet, .sheet-wrap:not([hidden]) .scrim, .cook:not([hidden]), .toast:not([hidden]) { animation: fade-in var(--t-sheet) var(--ease); }
-  .sheet-wrap.closing .sheet, .sheet-wrap.closing .scrim, .cook.closing, .toast.closing { animation: fade-out var(--t-exit) var(--ease) forwards; }
-  :where(button:not(.thumb)):not(:disabled):active { opacity: .6; }
-  .steps-tap li:active:not(:has(.tmr:active)) { opacity: .6; }
-}
-@media (prefers-reduced-motion: no-preference) and (min-width: 900px) {
-  /* The laptop's sheet is a card in the middle: it comes up from 98% and goes back. */
-  .sheet { animation: pop var(--t-sheet) var(--ease); }
-  @keyframes pop { from { transform: scale(.98); opacity: 0; } to { transform: none; opacity: 1; } }
-  .sheet-wrap.closing .sheet { animation: unpop var(--t-exit) var(--ease) forwards; }
-  @keyframes unpop { to { transform: scale(.98); opacity: 0; } }
-}
-
-/* ===================== Kit v2 (2026-12-07): sharp =====================
- * The same Pass, polished. Geist in place of Archivo's condensed 800 caps: titles are words in
- * their own case, set tight; the small ticket labels (MON 7, an aisle, the dinner bar) stay caps,
- * a little tracked. Tonight's ticket is the hero: it hangs first on the rail, across both
- * columns, with a Tonight tag and its dinner big. Red stays on tonight, the action and the count. */
-.h1 { font-size: 40px; font-weight: 700; line-height: 1; letter-spacing: -.04em; text-transform: none; }
-.rcard h1 { font-size: 34px; font-weight: 700; line-height: 1.05; letter-spacing: -.035em; text-transform: none; overflow-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
-.sheet-head h2 { font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -.03em; text-transform: none; }
-.night-title { font-size: 26px; font-weight: 700; line-height: 1.1; letter-spacing: -.03em; text-transform: none; }
-.f-title { font-size: clamp(26px, 8vw, 34px); font-weight: 700; line-height: 1.05; letter-spacing: -.035em; text-transform: none; }
-.nocode-title { font-weight: 700; letter-spacing: -.04em; text-transform: none; }
-.label, .titles .label { font-weight: 650; letter-spacing: .06em; }
-.day-when { font-weight: 700; letter-spacing: .04em; }
-.day-when b, .day-when span { font-size: 15px; font-weight: 700; }
-.day-title { font-size: 16px; font-weight: 600; line-height: 1.2; letter-spacing: -.015em; text-wrap: balance; }
-.day-title.pizza { font-size: 18px; font-weight: 700; letter-spacing: -.015em; text-transform: none; }
-.day-side { font-size: 13px; font-weight: 600; }
-/* The servings take only their own width on a ticket, so a long word (Flammkuchen) fits whole. */
-.day-side .srv { min-width: 0; }
-.meal-name, .big-label, .night-label, .f-foot, .ing-sub { font-weight: 650; }
-.st-name { font-size: 19px; font-weight: 700; letter-spacing: .02em; }
-.st-n, .sqty, .srv, .stepper span, .flip-at, .cook-at, .e-time, .f-time, .tqty, .drow b, .ings .q, .tk-go { font-weight: 650; }
-.day-bar-what, .cook-title { font-size: 15px; font-weight: 700; letter-spacing: .04em; }
-.tk-total b { font-size: 52px; font-weight: 650; line-height: .85; letter-spacing: -.045em; }
-.big-num { font-size: 46px; font-weight: 650; letter-spacing: -.045em; }
-.cook-n { font-size: 80px; font-weight: 650; letter-spacing: -.05em; }
-.cook-text { letter-spacing: -.02em; }
-.steps .n { font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
-.idx-letter, .f-letter { font-size: 30px; font-weight: 700; letter-spacing: -.03em; }
-.thumb { font-weight: 700; }
-.thumb-bubble { font-size: 34px; font-weight: 700; letter-spacing: -.03em; }
-.cook-cta { font-size: 18px; font-weight: 700; letter-spacing: 0; text-transform: none; }
-.tab { font-weight: 500; letter-spacing: 0; }
-.tab.on { font-weight: 650; }
-.btn, .seg button[aria-checked="true"], .pill-tab.on { font-weight: 650; }
-
-/* Tonight, the hero: first on the rail and across it. Past days keep their order after it. */
-.tickets > .slot:has(> .day.today) { order: -1; grid-column: 1 / -1; }
-.day.today { min-height: 120px; padding: 18px 16px calc(16px + var(--zz) / 2); }
-.day.today .day-title { font-size: 28px; font-weight: 700; line-height: 1.08; letter-spacing: -.035em; }
-.day.today .day-title.pizza { font-size: 26px; }
-.day.today .meal:not(.meal-dinner) .day-title { font-size: 17px; font-weight: 600; letter-spacing: -.015em; }
-.day.today .day-side { font-size: 16px; }
-.day.today .cook-btn, .slot:has(> .day.today) .cook-btn { top: 11px; right: 8px; }
-.tonight { margin-left: 6px; padding: 3px 7px; border-radius: 4px; background: var(--tomato); color: #fff; font-size: 11px; font-style: normal; font-weight: 700; letter-spacing: .06em; line-height: 1; align-self: center; }
-.day.cooked .tonight { background: var(--muted2); }
-/* With tonight across the rail, the total ticket takes the last row's width too. */
-.tickets:has(.day.today) > .tk-total { grid-column: 1 / -1; min-height: 88px; align-items: center; }
-.tickets:has(.day.today) > .tk-total b { font-size: 44px; }
-@media (min-width: 900px) {
-  .h1, .plan .h1 { font-size: 40px; }
-  .brand { font-size: 28px; font-weight: 700; letter-spacing: -.03em; text-transform: none; }
-}
+@media (hover: hover) { .strip:hover { background: var(--press); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }

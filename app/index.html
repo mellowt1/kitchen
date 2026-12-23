@@ -4,182 +4,81 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kitchen</title>
-<meta name="description" content="Paul's meals for the week, recipes, one shopping list and the pizza dough.">
+<meta name="description" content="A recipe book: every dish on its plate, cooking one step at a time, and pizza dough.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Kitchen">
-<meta name="theme-color" content="#F1F2F0">
+<meta name="theme-color" content="#FFFFFF">
 <meta name="color-scheme" content="light">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<!--
-THESIS: Kitchen is the pass of a restaurant kitchen: the week is seven tickets on a steel rail, a recipe is the ticket you cook from, shopping is one receipt. Refuses the cream-and-serif cookbook card list.
-OWN-WORLD: steel counter #F1F2F0, white paper tickets with a torn bottom edge, ink #141518, ticket red #C8231C for tonight and pizza; Geist (Kit v2), titles in their own case set tight, small caps labels on the tickets, tabular numbers in a hard right column, dashed thermal rules; tonight's ticket hangs first, across the rail.
-STORY: plan the week in one sitting by filling empty clips on the rail; cook from a recipe at arm's length, one step per screen.
-FIRST VIEWPORT: THIS WEEK heading, the rail with a 2-column grid of day tickets (tonight red-topped), the eighth slot a dark total ticket that opens Shopping; tabs at the bottom.
-FORM: The Pass, candidate 1 of 7 (pick card), seed 0e60e3f7.
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
--->
+<!-- Kitchen is a recipe book. Strips across the screen, one open in yolk; plates run off the edge.
+     The look and its rules: DESIGN.md. -->
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <!-- The kit's glyphs (PAUL AGENTS/kit-icons/icons.svg), generated: npm run icons-check -- --fix. Don't edit between these lines. kit:begin -->
-  <symbol id="i-week" data-k="calendar" viewBox="0 0 24 24"><rect x="3.75" y="5.5" width="16.5" height="15" rx="3.5"/><path d="M3.75 10.5h16.5M8 3.5v4M16 3.5v4"/></symbol>
-  <symbol id="i-book" data-k="book" viewBox="0 0 24 24"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3h11.5v13H7A2 2 0 0 0 5 18zM5 18a2 2 0 0 0 2 2h11v-4"/></symbol>
-  <symbol id="i-cart" data-k="cart" viewBox="0 0 24 24"><path d="M3.5 4h2.2l1.7 9.3a1.6 1.6 0 0 0 1.6 1.3h7.6a1.6 1.6 0 0 0 1.6-1.2L20 7H6.4"/><circle cx="10" cy="18.5" r="1.25"/><circle cx="17" cy="18.5" r="1.25"/></symbol>
   <symbol id="i-chev-l" data-k="chev-left" viewBox="0 0 24 24"><path d="M15 5.5L8.5 12l6.5 6.5"/></symbol>
   <symbol id="i-chev-r" data-k="chev-right" viewBox="0 0 24 24"><path d="M9 5.5L15.5 12l-6.5 6.5"/></symbol>
   <symbol id="i-close" data-k="close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
-  <symbol id="i-pizza" data-k="pizza" viewBox="0 0 24 24"><path d="M12 21.075L4.21 8.06a14.25 14.25 0 0 1 15.58 0zM5.92 10.91a11.4 11.4 0 0 1 12.16 0"/><circle cx="10.1" cy="12.525" r="1.14" fill="currentColor" stroke="none"/><circle cx="13.71" cy="14.14" r="1.14" fill="currentColor" stroke="none"/><circle cx="12" cy="16.99" r="1.045" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-plus" data-k="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-minus" data-k="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-search" data-k="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
-  <symbol id="i-list" data-k="list" viewBox="0 0 24 24"><path d="M7.5 6h13M7.5 12h13M7.5 18h13"/><circle cx="3.75" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="3.75" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="3.75" cy="18" r="1.3" fill="currentColor" stroke="none"/></symbol>
   <!-- kit:end -->
 </svg>
 
 <div id="nocode" class="nocode" hidden>
-  <p class="nocode-title">Kitchen</p>
+  <h1>Kitchen</h1>
   <p>This kitchen opens from its private link. Ask Paul for it, then open it here once and it stays.</p>
 </div>
 
 <div id="app" class="app" hidden>
-  <header class="top">
-    <span class="brand">Kitchen</span>
-    <nav class="pills" aria-label="Sections">
-      <button type="button" class="pill-tab" data-tab="week">Week and shopping</button>
-      <button type="button" class="pill-tab" data-tab="recipes">Recipes</button>
-      <button type="button" class="pill-tab" data-tab="dough">Dough</button>
-    </nav>
-  </header>
-
-  <main class="main">
-    <div class="plan">
-      <!-- Week -->
-      <section id="v-week" class="view" aria-label="Week">
-        <div class="head">
-          <div class="titles">
-            <h1 class="h1" id="weekTitle">This week</h1>
-            <span class="label" id="weekLabel"></span>
-          </div>
-          <div class="arrows">
-            <button type="button" class="round" id="prevWeek" aria-label="Previous week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button>
-            <button type="button" class="round" id="nextWeek" aria-label="Next week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
-          </div>
-        </div>
-        <div id="mixBanner" class="banner" hidden>
-          <svg width="22" height="22" class="ico" aria-hidden="true"><use href="#i-pizza"/></svg>
-          <span id="mixText"></span>
-        </div>
-        <div class="pass">
-          <div class="rail" aria-hidden="true"></div>
-          <div id="days" class="tickets"></div>
-        </div>
-        <button type="button" id="thisWeek" class="quiet" hidden>Back to this week</button>
-      </section>
-
-      <!-- Shopping -->
-      <section id="v-shop" class="view" aria-label="Shopping">
-        <div class="head shop-head">
-          <div class="titles">
-            <span class="label" id="shopWeek"></span>
-            <h1 class="h1" id="shopLeftN">Shopping</h1>
-          </div>
-          <div class="shop-side">
-            <div class="arrows only-phone">
-              <button type="button" class="round" id="shopPrev" aria-label="Previous week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button>
-              <button type="button" class="round" id="shopNext" aria-label="Next week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
-            </div>
-            <button type="button" class="round round-ink" id="addOpen" aria-label="Add an item" aria-expanded="false" aria-controls="addForm"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
-          </div>
-          <form id="addForm" class="add" autocomplete="off" hidden>
-            <label for="addInput" class="sr">Add an item</label>
-            <input id="addInput" placeholder="Add an item" maxlength="200" enterkeyhint="done">
-            <button type="submit" class="add-btn" aria-label="Add"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
-          </form>
-        </div>
-        <div class="pass shop-pass">
-          <div class="rail" aria-hidden="true"></div>
-          <div id="shopPips" class="pips" role="group" aria-label="Aisles"></div>
-        </div>
-        <div id="shopList" class="shop-tickets"></div>
-      </section>
-    </div>
-
+  <main class="page">
     <!-- Recipes -->
-    <section id="v-recipes" class="view narrow" aria-label="Recipes">
+    <section id="v-recipes" class="view" aria-label="Recipes">
       <div id="recipesHome">
-        <div class="head">
-          <div class="titles">
-            <h1 class="h1">Recipes</h1>
-            <span class="label" id="recipeCount"></span>
-          </div>
-          <div class="seg book-mode" id="bookMode" role="radiogroup" aria-label="Show recipes as">
-            <button type="button" role="radio" data-mode="list" aria-label="List"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-list"/></svg></button>
-            <button type="button" role="radio" data-mode="flip" aria-label="Flip through"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-book"/></svg></button>
-          </div>
-          <button type="button" class="round round-ink" id="newRecipe" aria-label="Add a recipe"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
+        <h1 class="sr">Recipes</h1>
+        <div class="find">
+          <svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+          <label class="sr" for="findRecipe">Find a dish or an ingredient</label>
+          <input id="findRecipe" type="search" placeholder="Dish or ingredient" autocomplete="off" enterkeyhint="search">
+          <button type="button" class="icon" id="newRecipe" aria-label="Add a recipe"><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
         </div>
-        <label class="search" for="findRecipe">
-          <svg width="18" height="18" class="ico" aria-hidden="true"><use href="#i-search"/></svg>
-          <span class="sr">Find a recipe</span>
-          <input id="findRecipe" class="search-input" type="search" placeholder="Find a recipe" autocomplete="off">
-        </label>
-        <div id="recipeBook" class="book">
-          <div id="bookPages" class="pages"></div>
-          <nav id="thumbs" class="thumbs" aria-label="Jump to a letter"></nav>
-        </div>
-        <div id="recipeFound" hidden></div>
-        <div id="recipeFlip" class="flip-wrap" hidden>
-          <div class="rail" aria-hidden="true"></div>
-          <div id="flipDeck" class="flip" tabindex="0" aria-label="Recipes, one at a time"></div>
-          <div class="flip-nav">
-            <button type="button" class="round" data-flip="-1" aria-label="Previous recipe"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button>
-            <span class="flip-at" id="flipAt" aria-live="polite"></span>
-            <button type="button" class="round" data-flip="1" aria-label="Next recipe"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
-          </div>
-        </div>
-        <div id="thumbBubble" class="thumb-bubble" hidden aria-hidden="true"></div>
-        <p id="bookSays" class="sr" aria-live="polite"></p>
+        <div id="recipeList"></div>
       </div>
 
       <div id="recipeView" hidden></div>
 
       <form id="recipeForm" class="form" hidden autocomplete="off" novalidate>
-        <div class="head">
-          <div class="titles">
-            <h1 class="h1" id="formTitle">Add a recipe</h1>
-            <span class="label" id="formLabel">New recipe</span>
-          </div>
-        </div>
-        <div class="card form-card">
-          <label class="field"><span class="label">Title</span><input id="fTitle" maxlength="200" placeholder="Chickpea and spinach curry"></label>
+        <div class="head"><h1 id="formTitle">New recipe</h1></div>
+        <div class="form-body">
+          <label class="field"><span class="cap">Title</span><input id="fTitle" maxlength="200" placeholder="Chickpea and spinach curry"></label>
           <div class="field-row">
-            <label class="field"><span class="label">Servings</span><input id="fServings" type="number" inputmode="numeric" min="1" max="50" value="2"></label>
-            <label class="field"><span class="label">Time</span><input id="fTime" maxlength="40" placeholder="35 min"></label>
+            <label class="field"><span class="cap">Servings</span><input id="fServings" type="number" inputmode="numeric" min="1" max="50" value="2"></label>
+            <label class="field"><span class="cap">Time</span><input id="fTime" maxlength="40" placeholder="35 min"></label>
           </div>
           <label class="check-row">Vegetarian<input id="fVeg" type="checkbox"></label>
 
-          <span class="label">Ingredients</span>
+          <span class="cap">Ingredients</span>
           <div id="fIngredients" class="ing-rows"></div>
           <div class="ing-adds">
-            <button type="button" class="btn btn-line btn-small" id="addIng">Add an ingredient</button>
-            <button type="button" class="btn btn-line btn-small" id="addSec">Add a section</button>
+            <button type="button" class="btn btn-soft" id="addIng">Add an ingredient</button>
+            <button type="button" class="btn btn-soft" id="addSec">Add a section</button>
           </div>
 
-          <label class="field"><span class="label">Method</span><textarea id="fSteps" rows="6" placeholder="One step per line"></textarea></label>
-          <label class="field"><span class="label">Notes</span><textarea id="fNotes" rows="3" maxlength="4000" placeholder="Anything worth remembering"></textarea></label>
+          <label class="field"><span class="cap">Method</span><textarea id="fSteps" rows="6" placeholder="One step per line"></textarea></label>
+          <label class="field"><span class="cap">Notes</span><textarea id="fNotes" rows="3" maxlength="4000" placeholder="Anything worth remembering"></textarea></label>
           <p id="formError" class="form-error" role="alert" hidden></p>
         </div>
         <div class="actions">
-          <button type="submit" class="btn btn-red grow">Save</button>
+          <button type="submit" class="btn grow">Save</button>
           <button type="button" class="btn btn-line" id="cancelForm">Cancel</button>
         </div>
         <datalist id="units"><option value="g"><option value="kg"><option value="ml"><option value="l"><option value="cups"><option value="tsp"><option value="tbsp"><option value="pieces"><option value="tins"><option value="cloves"><option value="pinch"><option value="bunch"><option value="pack"></datalist>
@@ -188,84 +87,64 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
     <!-- Dough -->
     <section id="v-dough" class="view" aria-label="Pizza dough">
-      <div class="head">
-        <div class="titles">
-          <h1 class="h1">Pizza dough</h1>
-          <span class="label">New York style</span>
+      <header class="top">
+        <span class="big"><span class="plate"><img src="photos/pizza.webp" alt="" decoding="async" draggable="false"></span></span>
+        <span class="push"></span>
+        <div class="half"><h1 id="nTitle"></h1></div>
+      </header>
+      <div class="two">
+        <div>
+          <section class="part">
+            <p id="nBody" class="night-says"></p>
+            <div id="dNights" class="nights" role="group" aria-label="Pizza night"></div>
+          </section>
+          <section class="part">
+            <div class="part-head"><h2>Weigh</h2><div class="stepper" role="group" aria-label="Pizzas"><button type="button" class="icon" data-step="count" data-by="-1" aria-label="Fewer pizzas"><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-minus"/></svg></button><output id="dCount"></output><button type="button" class="icon" data-step="count" data-by="1" aria-label="More pizzas"><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button></div></div>
+            <ul id="dRows" class="ings weigh"></ul>
+          </section>
         </div>
-      </div>
-      <div class="dough-grid">
-        <div class="dough-a">
-          <div class="card settings">
-            <div class="set-row">
-              <span>Size</span>
-              <div class="stepper"><button type="button" data-step="size" data-by="-1" aria-label="Smaller"><svg width="18" height="18" class="ico" aria-hidden="true"><use href="#i-minus"/></svg></button><span id="dSize"></span><button type="button" data-step="size" data-by="1" aria-label="Bigger"><svg width="18" height="18" class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button></div>
-            </div>
-            <div class="set-row">
-              <span>Pizzas</span>
-              <div class="stepper"><button type="button" data-step="count" data-by="-1" aria-label="Fewer"><svg width="18" height="18" class="ico" aria-hidden="true"><use href="#i-minus"/></svg></button><span id="dCount"></span><button type="button" data-step="count" data-by="1" aria-label="More"><svg width="18" height="18" class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button></div>
-            </div>
+        <div>
+          <section class="part">
+            <div class="part-head"><h2>Size</h2><div class="stepper" role="group" aria-label="Size"><button type="button" class="icon" data-step="size" data-by="-1" aria-label="Smaller"><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-minus"/></svg></button><output id="dSize"></output><button type="button" class="icon" data-step="size" data-by="1" aria-label="Bigger"><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button></div></div>
             <div class="seg" role="radiogroup" aria-label="Thickness">
               <button type="button" role="radio" data-thick="thin">Thin</button>
               <button type="button" role="radio" data-thick="regular">Regular</button>
               <button type="button" role="radio" data-thick="thick">Thick</button>
             </div>
             <label class="check-row">Gluten free<input id="dGf" type="checkbox"></label>
-          </div>
-
-          <div class="bigs">
-            <div class="big big-red"><span class="big-label">Each ball</span><span class="big-num" id="dBall"></span></div>
-            <div class="big"><span class="big-label">Flour</span><span class="big-num" id="dFlour"></span></div>
-          </div>
-
-          <ul id="dRows" class="dough-rows"></ul>
-        </div>
-
-        <div class="dough-b">
-          <div class="night">
-            <span class="night-title" id="nTitle"></span>
-            <span class="night-body" id="nBody"></span>
-            <label class="night-date"><span>Pizza night</span><input id="nDate" type="date"></label>
-            <div class="night-btns">
-              <button type="button" class="btn btn-red btn-mid" id="nWeek">Add to the week</button>
-              <button type="button" class="btn btn-soft btn-mid" id="nShop">Add to shopping</button>
-            </div>
-          </div>
-
-          <div class="card toppings">
-            <div class="top-head">
-              <span class="label">Toppings</span>
-              <div class="seg" role="radiogroup" aria-label="Toppings for">
-                <button type="button" role="radio" data-topk="pizza">Pizza</button>
-                <button type="button" role="radio" data-topk="flammkuchen">Flammkuchen</button>
-              </div>
-            </div>
-            <p class="top-note" id="topNote"></p>
-            <div id="topList" class="top-list"></div>
-            <form id="topForm" class="add" autocomplete="off">
-              <label for="topInput" class="sr">Add a topping</label>
-              <input id="topInput" maxlength="140" enterkeyhint="done">
-              <button type="submit" class="add-btn" aria-label="Add topping"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
-            </form>
-          </div>
-
-          <p class="bake"><b>Stone or steel:</b> <span id="bakeNote"></span></p>
-
-          <details class="method">
-            <summary>Method</summary>
+          </section>
+          <section class="part">
+            <div class="part-head"><h2 id="dBalls"></h2></div>
             <ol id="dSteps" class="steps"></ol>
-          </details>
+          </section>
+          <section class="part">
+            <div class="part-head"><h2>Bake on stone or steel</h2></div>
+            <p id="bakeNote"></p>
+          </section>
         </div>
       </div>
     </section>
   </main>
 
+  <div id="going" class="going" hidden>
+    <button type="button" id="goingOpen" class="going-open"><span id="goingWhat"></span><b id="goingAt"></b></button>
+    <button type="button" id="goingStop" class="icon" aria-label="Stop cooking"><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
+  </div>
   <nav class="tabs" aria-label="Sections">
-    <button type="button" class="tab" data-tab="week"><svg width="24" height="24" aria-hidden="true"><use href="#i-week"/></svg>Week</button>
-    <button type="button" class="tab" data-tab="recipes"><svg width="24" height="24" aria-hidden="true"><use href="#i-book"/></svg>Recipes</button>
-    <button type="button" class="tab" data-tab="shop"><svg width="24" height="24" aria-hidden="true"><use href="#i-cart"/></svg>Shopping</button>
-    <button type="button" class="tab" data-tab="dough"><svg width="24" height="24" aria-hidden="true"><use href="#i-pizza"/></svg>Dough</button>
+    <button type="button" class="tab" data-tab="recipes">Recipes</button>
+    <button type="button" class="tab" data-tab="dough">Dough</button>
   </nav>
+
+  <div id="cook" class="cook" role="dialog" aria-modal="true" aria-labelledby="cookTitle" tabindex="-1" hidden>
+    <div class="cook-bar"><b id="cookTitle"></b><button type="button" class="icon" data-cookx aria-label="Close"><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></div>
+    <button type="button" id="cookPrev" class="prev" aria-label="Back one step"><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg><span id="cookPrevText"></span></button>
+    <div id="cookNow" class="now">
+      <div id="cookPlate" class="cook-plate"></div>
+      <div id="cookText" aria-live="polite"></div>
+      <div id="cookClocks" class="clocks"></div>
+    </div>
+    <button type="button" id="cookNext" class="next"><span><b></b><small></small></span><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+  </div>
 
   <div id="sheet" class="sheet-wrap" hidden>
     <div class="scrim" data-close></div>
@@ -274,13 +153,12 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
     </div>
   </div>
 
-  <div id="cook" class="cook" role="dialog" aria-modal="true" aria-labelledby="cookTitle" tabindex="-1" hidden></div>
-
   <div id="toast" class="toast" role="status" hidden><span id="toastText"></span><button type="button" id="toastUndo" hidden>Undo</button></div>
   <button type="button" id="syncPill" class="sync" hidden></button>
 </div>
 
 <script src="logic.js"></script>
+<script src="plates.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

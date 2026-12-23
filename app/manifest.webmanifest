@@ -1,11 +1,11 @@
 {
   "name": "Kitchen",
   "short_name": "Kitchen",
-  "description": "Paul's meals for the week, recipes, one shopping list and the pizza dough.",
+  "description": "A recipe book: every dish on its plate, cooking one step at a time, and pizza dough.",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#F1F2F0",
-  "theme_color": "#F1F2F0",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
   "icons": [
     { "src": "icons/icon-180.png", "sizes": "180x180", "type": "image/png" },
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

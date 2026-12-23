@@ -8,42 +8,38 @@ web
 
 ## Users
 
-One person, the owner, who plans, shops and cooks for himself (since 22 Dec 2026; before that his partner had a plan here too). The look is tuned to his taste. He uses it as an installed PWA on iPhone and also opens it on a laptop.
+One person, the owner, who cooks for himself. He uses it as an installed PWA on iPhone and also opens it on a laptop.
 
 ## Product Purpose
 
-Plan the week's dinners, cook from his own recipe book, and turn the plan into one shopping list. Success: the week gets planned in one sitting, and cooking from a recipe on the counter is easy to follow.
-
-## Positioning
-
-A private kitchen for two, not a recipe platform: two plans side by side (each person's dinners can differ), the owner's calendar marks nights he is out, pizza nights drive a dough schedule (when to mix) and their own toppings on the list, and every shopping item says which dish it is for.
+A recipe book to cook from. Success: he finds the dish in seconds, and cooks it with the phone on the counter.
 
 ## Operating Context
 
-- Main moments (confirmed): planning the week in one sitting, and cooking from a recipe with the phone on the counter.
-- Less used: glancing at tonight, the shopping list (ticked in short bursts at home on pantry items). Breakfast and lunch are almost never planned.
-- About 36 recipes, roughly 10 of them planned regularly (Ecuadorian stews and soups, Korean dishes, pizza).
-- Dough tab: New York style pizza dough calculator (baker's percentages), pizza-night date, mixing reminder, toppings per pizza / flammkuchen night.
+- Main moments: finding a dish (by picture, name or something in the fridge), and cooking from it step by step.
+- Pizza dough: grams for the number and size of pizzas, and when to mix.
+- About 55 recipes, a handful cooked often.
 
 ## Capabilities and Constraints
 
-- Static page on GitHub Pages (`app/`: index.html, app.css, app.js, logic.js, sw.js); data in a Cloudflare Worker; offline queue; laptop layout from 900px puts Week and Shopping side by side.
-- Must keep: the four bottom tabs, Week, Recipes, Shopping, Dough (confirmed 2026-10-19).
-- Public repo: no names, codes or private data in committed files.
+- Static page on GitHub Pages (`app/`); data in a Cloudflare Worker; offline queue.
+- Two tabs: Recipes and Dough.
+- **No week plan and no shopping list** (his decision, 23 Dec 2026: he stopped planning dinners in mid-November and barely used the list). Do not add them back or offer them. Their records stay on the Worker, untouched.
+- Public repo: no recipes, names, codes or private data in committed files.
 
 ## Brand Commitments
 
-- Name: Kitchen.
-- Rejected before (confirmed): costume (aged paper, stains, handwriting, heirloom-cookbook dress-up); also unwanted: techy or dark dashboard, playful or cartoon, bare settings-screen minimalism.
-- Copy voice: plain, short, British-leaning English ("Check you have", "Always have").
+- Name: Kitchen. The look: DESIGN.md.
+- Rejected: aged paper and cookbook dress-up, page turning, tickets on a rail, a stack of plates, plain white cards, dark dashboards, anything playful or loud.
+- Copy voice: plain, short, British-leaning English.
 
 ## Evidence on Hand
 
-Real recipes and weeks exist in the Worker; test with the made-up seeds in `verify-shots/*.mjs` or a local KV backup. No photos of dishes exist; do not invent any as real.
+Photos are free-licence pictures of the same or a similar dish, credited on the recipe. His own photos may replace them one by one. Test with the made-up recipes in `scripts/walk.mjs`.
 
 ## Product Principles
 
-1. Planning a week of dinners should feel like one calm sitting, not seven forms.
+1. Usable beats impressive: clear, quick, trustworthy.
 2. A recipe on the counter is read from arm's length, mid-task.
-3. Two plans, one kitchen: show whose dinner it is without making it a chore.
-4. The app looks after timing (dough, being out) so nobody has to remember.
+3. Everything that can go wrong with a tap has Undo.
+4. The app counts the waiting, so a recipe never takes longer than it says.

@@ -1,8 +1,8 @@
-/* Kitchen. The week's dinners, recipes, one shopping list and the pizza dough.
- * Vanilla, no build step. The maths lives in logic.js.
+/* Kitchen. A recipe book: every dish on its plate, cooking one step at a time, and pizza dough.
+ * Vanilla, no build step. The maths lives in logic.js, the plates in plates.js.
  *
  * Data flow (the same as the to-do app)
- *   Every record (a recipe, a day, a shopping extra, a tick, the dough settings) lives in
+ *   Every record (a recipe, a dinner cooked, a tick, the dough settings) lives in
  *   localStorage and is shown at once. A change is an op on one record, kept in a queue
  *   (one op per record, the latest wins) and sent in a debounced batch. The screen shows
  *   the last server copy with the queue laid on top, so offline changes show at once and
@@ -18,6 +18,7 @@
   'use strict';
 
   const L = self.KitchenLogic;
+  const P = self.KitchenPlates;
   const DEBOUNCE = 1000;
   const POLL = 10000;
   const NET_MS = 15000; // a request with no answer by then is given up
@@ -33,7 +34,6 @@
   const API = (/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)/.test(apiParam)
     ? apiParam
     : isLocal ? 'http://localhost:8787' : 'https://paul-hub.paul-o-a04.workers.dev').replace(/\/+$/, '');
-  const wide = matchMedia('(min-width: 900px)');
   // The kit's motion lives in app.css: one curve, and the timings (150ms each under reduced motion).
   const kitMs = (name, fallback) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || fallback;
   const kitEase = () => getComputedStyle(document.documentElement).getPropertyValue('--ease').trim() || 'ease-out';
@@ -63,11 +63,11 @@
   $('app').hidden = false;
 
   const KEY = 'kitchen.v1.' + code;
-  const ui = Object.assign({ tab: 'week' }, store.get('kitchen.ui') || {});
-  delete ui.vegOnly; // the old "Vegetarian only" filter; the list is two groups now
-  delete ui.who; // whose plan was on screen, from when there were two
+  const ui = Object.assign({ tab: 'recipes' }, store.get('kitchen.ui') || {});
+  if (ui.tab !== 'dough') ui.tab = 'recipes'; // the Week and Shopping tabs are gone
+  for (const k of ['vegOnly', 'who', 'bookMode', 'flipAt', 'topKind']) delete ui[k]; // choices from older versions
   const saveUi = () => store.set('kitchen.ui', ui);
-  const WHO = L.PEOPLE[0]; // whose plan this is: a day record carries the name
+  const WHO = L.PEOPLE[0]; // whose dinners these are: a day record carries the name
   const askedWho = params.get('p');
 
   /* Views: which screens and sheets get opened, counted on this phone per day and sent to paul-hub
@@ -80,8 +80,8 @@
    *
    * ADAPT per app: APP, the storage KEY's prefix, hub() (the hub base URL the app already uses),
    * code() (the code the app already has, or '' when it has none), who() ('' except Kitchen).
-   * Kitchen: counted in setTab (week, recipes, shop, dough), recipeScreen (panel:recipe,
-   * panel:recipe-form), openSheet (sheet:day, sheet:plan, sheet:refused) and openCook (cook). */
+   * Kitchen: counted in setTab (recipes, dough), recipeScreen (panel:recipe, panel:recipe-form),
+   * openSheet (sheet:refused) and openCook (cook). */
   const Views = (() => {
     const APP = 'kitchen';                     // todo | morning | lift | kitchen | feeling | door
     const KEY = APP + '.views';                // apps on one origin share localStorage: keep the app in the key
@@ -175,248 +175,68 @@
     scheduleFlush();
   }
   const put = (type, item) => enqueue([upsertOp(type, item)]);
-  const drop = (type, id) => enqueue([deleteOp(type, id)]);
 
   const recipe = (id) => db[keyOf('recipe', id)];
   const dayRec = (id) => db[keyOf('day', id)];
-  // A meal in the plan on screen; the kept meals of the old second plan are not.
+  // A dinner of his own, planned (until Dec 2026) or cooked; the kept meals of the old second plan are not.
   const planned = (r) => r.type === 'day' && L.PEOPLE.includes(r.id.split(':')[2]);
   const dough = () => Object.assign({}, L.DOUGH_DEFAULT, db['dough:dough'] || {}, { id: 'dough' });
   const recipes = () => Object.values(db).filter((r) => r.type === 'recipe').sort((a, b) => a.title.localeCompare(b.title));
 
-  // Restore a record as it was (for Undo), or remove it if it did not exist.
-  function restore(type, id, prev) {
-    if (prev) put(type, prev);
-    else drop(type, id);
-  }
-
-  /* ---------- Dates ---------- */
-  let weekOffset = 0;
   const today = () => L.localDate();
-  const weekAt = (offset) => L.isoWeek(L.addDays(today(), offset * 7)).week;
-  const weekNum = (week) => +week.slice(6);
   const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
-
-  function pizzaNights() {
-    const t = today();
-    const out = new Set();
-    const d = dough();
-    if (d.night && d.night >= t) out.add(d.night);
-    for (const r of Object.values(db)) {
-      if (planned(r) && L.isPizzaNight(r)) {
-        const date = L.dateOfDayId(r.id);
-        if (date >= t) out.add(date);
-      }
-    }
-    return [...out];
-  }
 
   /* ---------- Rendering helpers ---------- */
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const VEG = '<span class="pillv">Vegetarian</span>';
-
-  // One meal of one person: '<week>:<day>:<who>:<meal>'.
-  function dayView(id) {
-    const rec = dayRec(id);
-    if (!rec) return { title: 'Add ' + id.split(':')[3], cls: 'empty', side: '' };
-    if (L.isPizzaNight(rec)) {
-      const n = rec.servings || dough().count;
-      return { title: 'Pizza night', cls: 'pizza', side: plural(n, 'pizza', 'pizzas') };
-    }
-    if (rec.kind === 'text') return { title: rec.text, cls: '', side: rec.servings ? String(rec.servings) : '' };
-    const r = recipe(rec.recipeId);
-    if (!r) return { title: 'Recipe removed', cls: 'gone', side: '' };
-    return { title: r.title, cls: '', veg: !!r.veg, side: String(rec.servings || r.servings) };
+  const plateHtml = P.plateHtml;
+  // A dish name beside its plate, as large as its length and its longest word allow.
+  function fit(t) {
+    const w = Math.max(...t.split(/\s+/).map((x) => x.length));
+    const top = t.length > 24 ? 1.6 : t.length > 15 ? 1.9 : 2.4;
+    return `font-size:min(${top}rem, ${(19 / w).toFixed(2)}rem, calc((50vw - 30px) / ${(w * 0.56).toFixed(2)}))`;
+  }
+  // 'Up to' times: 50 min, 1 h 30 min.
+  const long = (m) => (m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''));
+  function timeText(r) {
+    const t = L.needs(r);
+    return t ? long(t.min) + (t.ahead ? ', start the day before' : '') : r.time || '';
   }
 
   /* ---------- Tabs ---------- */
   function renderTabs() {
-    const planTab = ui.tab === 'week' || ui.tab === 'shop';
-    const w = wide.matches;
-    document.querySelector('.plan').classList.toggle('on', planTab);
-    $('v-week').classList.toggle('on', ui.tab === 'week' || (w && planTab));
-    $('v-shop').classList.toggle('on', ui.tab === 'shop' || (w && planTab));
-    $('v-recipes').classList.toggle('on', ui.tab === 'recipes');
-    $('v-dough').classList.toggle('on', ui.tab === 'dough');
+    for (const t of ['recipes', 'dough']) $('v-' + t).classList.toggle('on', ui.tab === t);
     for (const b of document.querySelectorAll('.tab')) {
-      const on = b.dataset.tab === ui.tab;
-      b.classList.toggle('on', on);
-      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
-    }
-    for (const b of document.querySelectorAll('.pill-tab')) {
-      const on = b.dataset.tab === 'week' ? planTab : b.dataset.tab === ui.tab;
-      b.classList.toggle('on', on);
-      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     }
   }
 
+  // The tab you are on, tapped again, goes back to its start.
   function setTab(t) {
-    if (ui.tab === t) return;
+    if (ui.tab === t) {
+      if (t === 'recipes' && openRecipe !== null && editing === undefined) { openRecipe = null; recipeScreen('home'); }
+      window.scrollTo(0, 0);
+      return;
+    }
     Views.view(t);
-    if (t !== 'recipes' && dayRecipeOpen()) { fromDay = null; openRecipe = null; recipeScreen('home'); }
     ui.tab = t;
     saveUi();
     renderTabs();
-    if (t === 'week') { railWeek = ''; renderWeek(); } // the tickets settle on the rail again
-    if (t === 'recipes') flipAgain();
     window.scrollTo(0, 0);
-    holdSpy = 0; // a glide still under way ends here
-    spy(); // back on Recipes at the top: the index marks the first page
   }
 
-  /* ---------- Week ---------- */
-  let railWeek = ''; // the week whose tickets are on the rail; a new one drops them in again
-  let railFrom = ''; // 'l' or 'r': the side a switch of week or plan came from
-  let railFilled = new Set(); // days with a dinner at the last draw of this rail
-  let railCounts = null; // [dinners, to buy] at the last draw, to tick a changed number over
-  let flip = 0; // alternates an animation's name so the same one runs again
-  let justCooked = ''; // the day just marked cooked: its line draws through once
-  let dropTimer = 0;
-  let quietRail = false; // back from a recipe: the tickets stay put, one of them is the morph's end
-
-  /* A ticket you tap turns into the recipe, and the recipe back into its ticket: a blank sheet
-   * of paper grows from the one to the other while the new screen fades in under it. (Not view
-   * transitions: WebKit crashed snapshotting the torn paper.) */
-  const canMorph = () => !!Element.prototype.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function morph(from, update, to) {
-    const a = from && from.getBoundingClientRect();
-    update();
-    if (!canMorph() || !a || !a.width) return;
-    const el = to();
-    if (!el) return;
-    const b = el.getBoundingClientRect();
-    const top = Math.max(b.top, 0);
-    const h = Math.min(b.bottom, innerHeight) - top;
-    if (h <= 0) return;
-    const at = (r, y, hh) => ({ left: r.left + 'px', top: y + 'px', width: r.width + 'px', height: hh + 'px' });
-    const ghost = document.createElement('div');
-    ghost.className = 'ghost';
-    ghost.setAttribute('aria-hidden', 'true');
-    document.body.append(ghost);
-    const run = ghost.animate([
-      { ...at(a, a.top, a.height), opacity: 1 },
-      { ...at(b, top, h), opacity: 1, offset: 0.75 },
-      { ...at(b, top, h), opacity: 0 },
-    ], { duration: kitMs('--t-sheet', 450), easing: kitEase() });
-    el.animate([{ opacity: 0 }, { opacity: 0, offset: 0.4 }, { opacity: 1 }], { duration: kitMs('--t-sheet', 450), easing: kitEase() });
-    run.onfinish = run.oncancel = () => ghost.remove();
-  }
-  const recipeCard = () => document.querySelector('#recipeView .rcard');
-  // What a ticket says on its right: "× 2" for servings, "2 pizzas" as it is.
-  const sideText = (side) => (/^\d+$/.test(side) ? '× ' + side : side);
-  // Cooked is a tick on the week, 'c:<day>:<who>:<meal>', so it needs nothing new on the Worker.
-  const cookedId = (mealId) => mealId.slice(0, mealId.indexOf(':')) + '|c:' + mealId.slice(mealId.indexOf(':') + 1);
-  const isCooked = (mealId) => !!(db[keyOf('tick', cookedId(mealId))] || {}).on;
+  /* ---------- Icons ---------- */
   // The kit's glyphs (PAUL AGENTS/kit-icons/icons.svg) that the app draws from here; index.html's
   // sprite holds the rest. Generated: npm run icons-check -- --fix. Don't edit between the lines.
   const KIT = {
     // kit:begin
       'plus': '<path d="M12 5v14M5 12h14"/>',
       'minus': '<path d="M5 12h14"/>',
-      'check': '<path d="M5 11.5l4.5 4.5L19 6.5"/>',
-      'cooked': '<circle cx="12" cy="12" r="8.25"/><path d="M8.4 12.3l2.5 2.5 4.8-5"/>',
-      'pantry': '<path d="M3.45 10.55L12 2.95l8.55 7.6M5.825 8.65v8.55a1.425 1.425 0 0 0 1.425 1.425h9.5a1.425 1.425 0 0 0 1.425-1.425V8.65"/><rect x="9.863" y="10.55" width="4.275" height="4.275" rx=".95"/>',
-      'redo': '<path d="M5 12.5a7.5 7.5 0 1 0 2.6-5.7M5 4.5v4h4"/>',
-      'edit': '<path d="M15 5l4 4L9.5 18.5H5.5v-4zM13 7l4 4"/>',
-      'calendar': '<rect x="3.75" y="5.5" width="16.5" height="15" rx="3.5"/><path d="M3.75 10.5h16.5M8 3.5v4M16 3.5v4"/>',
-      'user': '<circle cx="12" cy="8" r="3.75"/><path d="M5 20a7 7 0 0 1 14 0"/>',
       'clock': '<circle cx="12" cy="12" r="8.25"/><path d="M12 7.5V12l3 2"/>',
-      'play': '<path d="M8.5 5.5v13l10.5-6.5z" fill="currentColor"/>',
-      'leaf': '<path d="M5.5 18.5c0-8 5-13 14-14-1 9-6 14-14 14zM5.5 18.5l6.5-6.5"/>',
+      'close': '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+      'chev-left': '<path d="M15 5.5L8.5 12l6.5 6.5"/>',
     // kit:end
   };
   const kitSvg = (name, size, cls = 'ico') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${KIT[name]}</svg>`;
-  const ICON = {
-    plus: kitSvg('plus', 22),
-    cart: '<svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-cart"/></svg>',
-    check: kitSvg('check', 20),
-    cooked: kitSvg('cooked', 22),
-  };
-  function renderWeek() {
-    const week = weekAt(weekOffset);
-    const t = today();
-    $('weekLabel').textContent = L.weekRange(week);
-    $('weekTitle').textContent = 'Week ' + weekNum(week);
-    $('thisWeek').hidden = weekOffset === 0;
-    $('days').classList.toggle('wait', notYet());
-    if (notYet()) {
-      $('days').innerHTML = `<p class="empty-note">${esc(waitNote())}</p>`;
-      $('mixBanner').hidden = true;
-      return;
-    }
-    const sameRail = railWeek === week;
-    const filled = new Set();
-    // Dinner always shows; breakfast and lunch only once one is planned.
-    $('days').innerHTML = L.weekDays(week).map((d) => {
-      const isToday = d.date === t;
-      const meals = L.MEALS.filter((m) => m === 'dinner' || dayRec(L.mealId(d.id, WHO, m)));
-      // A day with only dinner reads like before; the names show once there is more.
-      const named = meals.length > 1;
-      // His calendar has something over dinner that day (set by the hub; no title reaches here).
-      const out = st.away.includes(d.date) ? 'Out' : '';
-      const views = meals.map((m) => dayView(L.mealId(d.id, WHO, m)));
-      // A ticket on the rail: the meal's name over what it is once there is more than dinner;
-      // recipe titles without their bracket, so they fit half the width.
-      const dinnerId = L.mealId(d.id, WHO, 'dinner');
-      const cooked = isCooked(dinnerId);
-      const lines = meals.map((m, i) => {
-        const v = views[i];
-        const title = v.cls ? v.title : L.shortTitle(v.title);
-        // An empty dinner is an empty clip: just a plus, its name for the screen reader.
-        const what = v.cls === 'empty' ? `<span class="day-title empty"><span class="sr">${esc(title)}</span>${ICON.plus}</span>`
-          : `<span class="day-title${v.cls ? ' ' + v.cls : ''}"><span class="ttl${m === 'dinner' && cooked ? ' struck' + (justCooked === dinnerId ? ' draw' : '') : ''}">${esc(title)}</span></span>`;
-        return `<span class="meal meal-${m}${named ? '' : ' solo'}" data-m="${m}">${named ? `<span class="meal-name">${L.MEAL_NAME[m]}</span>` : ''}`
-          + `<span class="meal-what">${what}${v.veg ? VEG : ''}`
-          + `${m === 'dinner' && out ? `<span class="away">${esc(out)}</span>` : ''}</span>`
-          + `<span class="day-side"><span class="srv">${esc(sideText(v.side))}</span></span></span>`;
-      });
-      const empty = views.every((v) => v.cls === 'empty');
-      if (!empty) filled.add(d.id);
-      const fresh = sameRail && !empty && !railFilled.has(d.id);
-      const past = d.date < t && !empty;
-      const said = meals.map((m, i) => L.MEAL_NAME[m] + ' ' + views[i].title).join(', ') + (out ? ', ' + out : '') + (cooked ? ', cooked' : '');
-      // Tonight's dinner, once planned, can be marked cooked (and unmarked) from its ticket.
-      const canCook = isToday && dayRec(dinnerId);
-      return `<div class="slot${fresh ? ' fresh' : ''}"><button type="button" class="day${isToday ? ' today' : ''}${empty ? ' empty' : ''}${past ? ' past' : ''}${cooked ? ' cooked' : ''}" data-day="${d.id}"${isToday ? ' aria-current="date"' : ''} aria-label="${esc(d.name + ' ' + d.dayNum + ': ' + said)}">`
-        + `<span class="day-when"><b>${d.short}</b><span>${d.dayNum}</span>${isToday ? '<em class="tonight" aria-hidden="true">Tonight</em>' : ''}</span>`
-        + `<span class="day-what">${lines.join('')}</span>`
-        + '</button>'
-        + (canCook ? `<button type="button" class="cook-btn${cooked ? ' on' : ''}" data-cooked="${dinnerId}" aria-pressed="${cooked}" aria-label="Cooked">${ICON.cooked}</button>` : '')
-        + '</div>';
-    }).join('')
-      + totalTicket(week, sameRail);
-    railFilled = filled;
-    if (!sameRail && quietRail) { railWeek = week; quietRail = false; }
-    if (!sameRail && railWeek !== week) {
-      railWeek = week;
-      $('days').classList.remove('drop', 'from-l', 'from-r');
-      void $('days').offsetWidth; // start the drop again
-      $('days').classList.add('drop');
-      if (railFrom) $('days').classList.add('from-' + railFrom);
-      railFrom = '';
-      // Once they are in, a redraw (a sync, a tick) leaves the tickets where they are.
-      clearTimeout(dropTimer);
-      dropTimer = setTimeout(() => $('days').classList.remove('drop', 'from-l', 'from-r'), 700);
-    }
-    const due = L.mixDueToday(pizzaNights(), dough().gf, t);
-    $('mixBanner').hidden = !due;
-    if (due) $('mixText').innerHTML = `<b>Mix the dough today</b> for ${esc(L.dayName(due))}'s pizza night.`;
-  }
-
-  // The eighth slot on the rail: the week's total, which opens Shopping (on a laptop the list
-  // is beside the week, so it hides there).
-  // The number, the cart and what is left to buy; a number that changed ticks over.
-  function totalTicket(week, sameRail) {
-    const list = L.shoppingList(week, db);
-    const n = L.weekDays(week).filter((d) => dayRec(L.mealId(d.id, WHO, 'dinner'))).length;
-    const was = sameRail ? railCounts : null;
-    railCounts = [n, list.toBuy];
-    const tick = (i) => (was && was[i] !== railCounts[i] ? ` tick${flip % 2 ? '' : '2'}` : '');
-    if (was && (was[0] !== n || was[1] !== list.toBuy)) flip++;
-    const said = plural(n, 'dinner', 'dinners') + '. ' + (list.total ? (list.toBuy ? list.toBuy + ' to buy' : 'All bought') : 'Shopping');
-    return `<button type="button" class="tk-total" data-goshop aria-label="${esc(said)}"><b class="num"><span class="${tick(0)}">${n}</span></b>`
-      + `<span class="tk-go">${ICON.cart}<span class="num"><span class="${tick(1)}">${list.total && !list.toBuy ? kitSvg('check', 20) : list.toBuy || ''}</span></span></span></button>`;
-  }
 
   /* ---------- Sheet ---------- */
   let sheet = null; // { kind, ... }
@@ -447,409 +267,29 @@
     if (sheetOpener && document.contains(sheetOpener)) sheetOpener.focus({ preventScroll: true });
   }
 
-  const sheetHead = (label, title) => `<div class="sheet-head"><div class="titles"><h2 id="sheetTitle">${esc(title)}</h2><span class="label">${esc(label)}</span></div><button type="button" class="round" data-close aria-label="Close"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></div>`;
+  const sheetHead = (title) => `<div class="sheet-head"><h2 id="sheetTitle">${esc(title)}</h2><button type="button" class="icon" data-close aria-label="Close">${kitSvg('close', 24)}</button></div>`;
 
-  // The recipes planned most (any week), the latest first among equals; the one on
-  // the meal now leads. A week is planned from about ten recipes, so these come before the A to Z.
-  function oftenPicked(curId, n) {
+  // The dishes made most often, the latest first among equals.
+  function mostCooked(n) {
     const seen = new Map(); // recipeId -> [times, last]
     for (const r of Object.values(db)) {
       if (!planned(r) || r.kind !== 'recipe' || !recipe(r.recipeId)) continue;
       const x = seen.get(r.recipeId) || [0, 0];
       seen.set(r.recipeId, [x[0] + 1, Math.max(x[1], r.updatedAt || 0)]);
     }
-    const ids = [...seen].sort((a, b) => b[1][0] - a[1][0] || b[1][1] - a[1][1]).map(([id]) => id);
-    if (curId && recipe(curId)) ids.unshift(curId);
-    return [...new Set(ids)].slice(0, n).map(recipe);
-  }
-
-  // Under seven recipes, all of them; otherwise the often planned ones and "All N recipes",
-  // and the whole list once asked for or searched.
-  function pickListHtml(curId, q, full) {
-    const all = recipes();
-    const f = String(q || '').toLowerCase().trim();
-    const often = !f && !full && all.length > 6 ? oftenPicked(curId, 5) : [];
-    const list = f ? all.filter((r) => r.title.toLowerCase().includes(f)) : often.length ? often : all;
-    if (!list.length) return `<p class="empty-note">${all.length ? 'No recipe with that name.' : notYet() ? esc(waitNote()) : 'No recipes yet. Add them in Recipes.'}</p>`;
-    return list.map((r) => `<button type="button" class="pick${r.id === curId ? ' cur' : ''}" data-pick="${r.id}"><span>${esc(r.title)}</span>${r.veg ? VEG : r.time ? `<small>${esc(r.time)}</small>` : ''}</button>`).join('')
-      + (often.length ? `<button type="button" class="pick pick-all" data-allpicks>All ${all.length} recipes<svg width="18" height="18" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></button>` : '');
-  }
-
-  const PLACEHOLDER = { breakfast: 'Overnight oats, toast', lunch: 'Leftovers, a sandwich', dinner: 'Leftovers, dinner at friends' };
-
-  // The sheet for one meal; the meal row switches meals.
-  // Dinner only, unless asked: the meal row shows once breakfast or lunch is planned that day,
-  // the sheet is for one of them, or "Breakfast or lunch" is tapped.
-  function daySheetHtml(day, meal, meals) {
-    const showMeals = meals || meal !== 'dinner' || L.MEALS.some((m) => m !== 'dinner' && dayRec(L.mealId(day, WHO, m)));
-    const id = L.mealId(day, WHO, meal);
-    const rec = dayRec(id);
-    const date = L.dateOfDayId(day);
-    const r = rec && rec.kind === 'recipe' ? recipe(rec.recipeId) : null;
-    // Paul mostly cooks for himself: a new meal starts at one serving.
-    const servings = (rec && rec.servings) || (r && r.servings) || (L.isPizzaNight(rec) ? dough().count : 1);
-    const many = recipes().length;
-    const html = sheetHead(L.dayName(date), L.dayMonth(date))
-      + (showMeals ? `<div class="seg meals" role="radiogroup" aria-label="Meal">${L.MEALS.map((m) => `<button type="button" role="radio" data-meal="${m}" aria-checked="${m === meal}">${L.MEAL_NAME[m]}${m !== meal && dayRec(L.mealId(day, WHO, m)) ? '<span class="dot" aria-label=", planned"></span>' : ''}</button>`).join('')}</div>` : '')
-      + `<div class="set-row"><span id="srvLabel">${L.isPizzaNight(rec) ? 'Pizzas' : 'Servings'}</span><div class="stepper"><button type="button" data-srv="-1" aria-label="Fewer">${kitSvg('minus', 18)}</button><span id="srvVal">${servings}</span><button type="button" data-srv="1" aria-label="More">${kitSvg('plus', 18)}</button></div></div>`
-      + '<span class="label">Write it</span>'
-      + `<form class="write" id="writeForm" autocomplete="off"><label class="sr" for="writeInput">${L.MEAL_NAME[meal]}</label><input id="writeInput" maxlength="200" enterkeyhint="done" placeholder="${PLACEHOLDER[meal]}" value="${rec && rec.kind === 'text' && !L.isPizzaText(rec.text) ? esc(rec.text) : ''}"><button type="submit" class="btn btn-red">Save</button></form>`
-      // Pizza night is a dinner they plan most weeks: one tap, above the recipes.
-      + (meal === 'dinner' ? '<button type="button" class="btn btn-soft btn-mid quick" data-act="pizza">Pizza night</button>' : '')
-      + '<span class="label">Or pick a recipe</span>'
-      + (many > 6 ? '<label class="sr" for="pickFind">Find a recipe</label><input id="pickFind" class="find" type="search" placeholder="Find a recipe" autocomplete="off">' : '')
-      + `<div class="card picks" id="picks">${pickListHtml(r && r.id)}</div>`
-      + (rec ? '<div class="sheet-actions">'
-        + `<button type="button" class="btn btn-line" data-act="clear">Clear ${meal}</button>`
-        + '</div>' : '')
-      + (showMeals ? '' : '<button type="button" class="quiet" data-act="meals">Breakfast or lunch</button>');
-    return { html, state: { kind: 'day', day, meal, id, servings, touched: false, meals: showMeals } };
-  }
-
-  function openDaySheet(day, meal = 'dinner') {
-    const v = daySheetHtml(day, meal);
-    openSheet(v.state, v.html);
-  }
-
-  function switchMeal(meal) {
-    const v = daySheetHtml(sheet.day, meal, sheet.meals);
-    sheet = v.state;
-    $('sheetBody').innerHTML = v.html;
-    const b = $('sheetBody').querySelector(`[data-meal="${meal}"]`);
-    if (b) b.focus({ preventScroll: true });
-  }
-
-  function saveDay(id, fields) {
-    const prev = dayRec(id);
-    put('day', Object.assign({ id, recipeId: null, text: '', servings: null }, fields));
-    return prev;
-  }
-
-  function daySheetAction(e) {
-    const s = sheet;
-    const rec = dayRec(s.id);
-    const mealBtn = e.target.closest('[data-meal]');
-    if (mealBtn) { if (mealBtn.dataset.meal !== s.meal) switchMeal(mealBtn.dataset.meal); return; }
-    const srv = e.target.closest('[data-srv]');
-    if (srv) {
-      s.servings = Math.min(50, Math.max(1, s.servings + Number(srv.dataset.srv)));
-      s.touched = true;
-      $('srvVal').textContent = s.servings;
-      if (rec) saveDay(s.id, { kind: rec.kind, recipeId: rec.recipeId || null, text: rec.text || '', servings: s.servings });
-      return;
-    }
-    if (e.target.closest('[data-allpicks]')) {
-      const first = recipes().length > 5 ? 5 : 0; // the first recipe that was not on show
-      $('picks').innerHTML = pickListHtml(rec && rec.recipeId, '', true);
-      const b = $('picks').querySelectorAll('.pick')[first];
-      if (b) b.focus({ preventScroll: true });
-      return;
-    }
-    const pick = e.target.closest('[data-pick]');
-    if (pick) {
-      saveDay(s.id, { kind: 'recipe', recipeId: pick.dataset.pick, servings: s.servings });
-      closeSheet();
-      return;
-    }
-    const act = e.target.closest('[data-act]');
-    if (!act) return;
-    if (act.dataset.act === 'meals') {
-      const v = daySheetHtml(s.day, s.meal, true);
-      sheet = Object.assign(v.state, { servings: s.servings, touched: s.touched });
-      $('sheetBody').innerHTML = v.html;
-      const b = $('sheetBody').querySelector('[data-meal="breakfast"]');
-      if (b) b.focus({ preventScroll: true });
-      return;
-    }
-    if (act.dataset.act === 'pizza') {
-      saveDay(s.id, { kind: 'pizza', servings: s.touched || L.isPizzaNight(rec) ? s.servings : dough().count });
-      closeSheet();
-    } else if (act.dataset.act === 'clear') {
-      const prev = rec;
-      const id = s.id;
-      drop('day', id);
-      closeSheet();
-      toast(`Cleared ${L.dayName(L.dateOfDayId(id))}'s ${s.meal}.`, () => restore('day', id, prev));
-    }
-  }
-
-  function daySheetWrite(e) {
-    e.preventDefault();
-    const s = sheet;
-    const text = L.cleanLine($('writeInput').value, 200);
-    if (!text) { $('writeInput').focus(); return; }
-    const rec = dayRec(s.id);
-    // Just "pizza" is a pizza night: the dough's reminder and the toppings follow it.
-    if (L.isPizzaText(text)) saveDay(s.id, { kind: 'pizza', servings: s.touched || L.isPizzaNight(rec) ? s.servings : dough().count });
-    else saveDay(s.id, { kind: 'text', text, servings: s.touched || (rec && rec.servings) ? s.servings : null });
-    closeSheet();
-  }
-
-  /* Plan it: choose a day for a recipe. */
-  function planSheetHtml() {
-    const s = sheet;
-    const r = recipe(s.recipeId);
-    const week = weekAt(s.offset);
-    const t = today();
-    return sheetHead('Plan it', r ? r.title : '')
-      + (s.meals || s.meal !== 'dinner' ? `<div class="seg meals" role="radiogroup" aria-label="Meal">${L.MEALS.map((m) => `<button type="button" role="radio" data-pmeal="${m}" aria-checked="${m === s.meal}">${L.MEAL_NAME[m]}</button>`).join('')}</div>` : '')
-      + `<div class="head"><span class="label">Week ${weekNum(week)}, ${esc(L.weekRange(week))}</span><div class="arrows"><button type="button" class="round" data-pweek="-1" aria-label="Previous week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button><button type="button" class="round" data-pweek="1" aria-label="Next week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></button></div></div>`
-      + '<div class="card">' + L.weekDays(week).map((d) => {
-        const v = dayView(L.mealId(d.id, WHO, s.meal));
-        return `<button type="button" class="planday${d.date === t ? ' today' : ''}" data-plan="${d.id}"><span class="day-when"><b>${d.short}</b><span>${d.dayNum}</span></span><span class="now${v.cls === 'empty' ? ' empty' : ''}">${esc(v.cls === 'empty' ? 'Free' : v.title)}</span></button>`;
-      }).join('') + '</div>'
-      + (s.meals || s.meal !== 'dinner' ? '' : '<button type="button" class="quiet" data-pmeals>Breakfast or lunch</button>');
-  }
-
-  function openPlanSheet(recipeId, servings) {
-    openSheet({ kind: 'plan', recipeId, servings, offset: weekOffset, meal: 'dinner' }, '');
-    $('sheetBody').innerHTML = planSheetHtml();
-  }
-
-  function planSheetAction(e) {
-    const s = sheet;
-    const pw = e.target.closest('[data-pweek]');
-    if (pw) {
-      s.offset += Number(pw.dataset.pweek);
-      $('sheetBody').innerHTML = planSheetHtml();
-      return;
-    }
-    if (e.target.closest('[data-pmeals]')) {
-      s.meals = true;
-      $('sheetBody').innerHTML = planSheetHtml();
-      return;
-    }
-    const pick = e.target.closest('[data-pmeal]');
-    if (pick) {
-      s.meal = pick.dataset.pmeal;
-      $('sheetBody').innerHTML = planSheetHtml();
-      return;
-    }
-    const pd = e.target.closest('[data-plan]');
-    if (!pd) return;
-    const day = pd.dataset.plan;
-    closeSheet();
-    // Servings not set on the recipe page: one, he cooks for himself.
-    planFor(day, s.meal, { kind: 'recipe', recipeId: s.recipeId, servings: s.servings || 1 },
-      `Planned for ${L.longDate(L.dateOfDayId(day))}.`);
-  }
-
-  // Put a meal on a day, with Undo.
-  function planFor(day, meal, fields, said) {
-    const id = L.mealId(day, WHO, meal);
-    const prev = saveDay(id, fields);
-    toast(said, () => restore('day', id, prev));
-  }
-
-  /* ---------- Shopping ---------- */
-
-  /* One ticket per aisle, walked one at a time: first "Got these?" (what keeps: rice, tins,
-   * spices; have it, or need it), then each aisle of what to buy, then the pantry things that
-   * were needed. A tap draws a line through; a finished ticket goes quiet and the next one
-   * comes in. */
-  let shopTicket = ''; // the ticket on screen, by key
-  let shopShown = ''; // the ticket at the last draw, so only a change slides in
-  let shopFrom = 'r';
-  let justTicked = ''; // the line just ticked: its line draws through once
-  let lastHad = ''; // the Got these? line marked had last
-  let shopLeftWas = null;
-
-  function shopTickets(list) {
-    const out = [];
-    const check = list.check.flatMap((g) => g.lines);
-    if (check.length || list.staples.length) out.push({ key: 'home', name: 'Got these?', home: true, lines: check, done: check.every((l) => l.on || l.need) });
-    for (const g of list.buy) out.push({ key: g.aisle, name: g.name, lines: g.lines, done: g.lines.every((l) => l.on) });
-    const need = check.filter((l) => l.need);
-    if (need.length) out.push({ key: 'need', name: 'Pantry', lines: need, done: need.every((l) => l.on) });
-    return out;
-  }
-
-  function shopLineHtml(l, home) {
-    const struck = home ? l.on && !l.need : l.on;
-    const name = `<span class="sname"><span class="ttl${struck ? ' struck' + (justTicked === l.key ? ' draw' : '') : ''}">${esc(l.name)}</span></span><span class="sqty">${esc(l.qty)}</span>`;
-    if (home) {
-      const have = l.on && !l.need;
-      return `<div class="sline home${have ? ' have' : ''}">${name}`
-        // "Always" (stop listing it every week) only on the line just marked had, not on every one.
-        + (have && !l.extraId && lastHad === l.key ? `<button type="button" class="always" data-staple="${esc(l.key)}" data-name="${esc(l.name)}" aria-label="Always have ${esc(l.name)}: stop listing it">Always</button>` : '')
-        + `<button type="button" class="hv${have ? ' on' : ''}" data-have="${esc(l.key)}" aria-pressed="${have}" aria-label="Have ${esc(l.name)}">${ICON.check}</button>`
-        + `<button type="button" class="nd${l.need ? ' on' : ''}" data-need="${esc(l.key)}" aria-pressed="${l.need}" aria-label="Need ${esc(l.name)}">${ICON.cart}</button></div>`;
-    }
-    return `<div class="sline"><button type="button" class="stick" role="checkbox" aria-checked="${l.on}" data-tick="${esc(l.key)}">${name}</button>`
-      + (l.extraId ? `<button type="button" class="sdel" data-delx="${l.extraId}" aria-label="Remove ${esc(l.name)}"><svg width="18" height="18" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>` : '')
-      + '</div>';
-  }
-
-  function renderShop() {
-    const week = weekAt(weekOffset);
-    const list = L.shoppingList(week, db);
-    const tickets = shopTickets(list);
-    $('shopWeek').textContent = 'Week ' + weekNum(week);
-    const n = list.left;
-    const changed = shopLeftWas !== null && shopLeftWas !== n;
-    if (changed) flip++;
-    shopLeftWas = n;
-    $('shopLeftN').innerHTML = !list.total ? 'Shopping'
-      : n ? `<span class="num"><span class="${changed ? 'tick' + (flip % 2 ? '' : '2') : ''}">${n}</span></span><small>to go</small>` : 'All got';
-    if (!tickets.length) {
-      $('shopPips').innerHTML = '';
-      $('shopList').innerHTML = `<p class="empty-note">${notYet() ? esc(waitNote()) : 'Nothing to buy yet. Plan a recipe in the week, or add an item.'}</p>`;
-      shopShown = '';
-      return;
-    }
-    let at = tickets.findIndex((x) => x.key === shopTicket);
-    if (at < 0) { at = tickets.findIndex((x) => !x.done); if (at < 0) at = 0; }
-    const tk = tickets[at];
-    shopTicket = tk.key;
-    $('shopPips').innerHTML = tickets.map((x, i) => `<button type="button" class="pip${i === at ? ' on' : ''}${x.done ? ' done' : ''}" data-ticket="${x.key}" aria-label="${esc(x.name)}${x.done ? ', done' : ''}"${i === at ? ' aria-current="true"' : ''}></button>`).join('');
-    const all = list.total > 0 && list.left === 0;
-    const slide = shopShown && shopShown !== tk.key ? ` in-${shopFrom}${flip % 2 ? '' : '2'}` : '';
-    shopShown = tk.key;
-    const handled = tk.lines.filter((l) => (tk.home ? l.on || l.need : l.on)).length;
-    const staples = tk.home && list.staples.length
-      ? `<div class="staples" aria-label="Always in the house">${list.staples.map((x) => `<button type="button" class="staple" data-unstaple="${esc(x.key)}" data-name="${esc(x.name)}" aria-label="Put ${esc(x.name)} back on the list">${esc(x.name)}</button>`).join('')}</div>`
-      : '';
-    $('shopList').innerHTML = (all
-      ? `<div class="alldone">${ICON.check}<button type="button" class="round" data-untick aria-label="Untick all">${kitSvg('redo', 20)}</button></div>`
-      : '')
-      + `<div class="sticket${tk.done ? ' done' : ''}${slide}" id="sticket">`
-      + `<div class="st-head"><span class="st-name">${tk.home ? kitSvg('pantry', 18) : ''}${esc(tk.name)}</span><span class="st-n">${handled}/${tk.lines.length}</span></div>`
-      + `<div class="slines">${tk.lines.map((l) => shopLineHtml(l, tk.home)).join('')}</div>${staples}</div>`
-      + (tickets.length > 1
-        ? `<div class="tnav"><button type="button" class="round" data-tgo="-1" aria-label="Previous aisle"${at === 0 ? ' disabled' : ''}><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button>`
-          + `<button type="button" class="round" data-tgo="1" aria-label="Next aisle"${at === tickets.length - 1 ? ' disabled' : ''}><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></button></div>`
-        : '');
-  }
-
-  function goTicket(key, from) {
-    if (key === shopTicket) return;
-    shopFrom = from;
-    shopTicket = key;
-    flip++;
-    renderShop();
-  }
-  function stepTicket(by) {
-    const tickets = shopTickets(L.shoppingList(weekAt(weekOffset), db));
-    const at = tickets.findIndex((x) => x.key === shopTicket);
-    const to = tickets[at + by];
-    if (to) goTicket(to.key, by > 0 ? 'r' : 'l');
-  }
-  // Once the ticket on screen is all done, the next open one comes in after a moment.
-  let nextTimer = 0;
-  function nextIfDone() {
-    clearTimeout(nextTimer);
-    const tickets = shopTickets(L.shoppingList(weekAt(weekOffset), db));
-    const cur = tickets.find((x) => x.key === shopTicket);
-    if (!cur || !cur.done) return;
-    nextTimer = setTimeout(() => {
-      const now = shopTickets(L.shoppingList(weekAt(weekOffset), db));
-      const at = now.findIndex((x) => x.key === shopTicket);
-      if (at < 0 || !now[at].done) return;
-      const next = now.slice(at + 1).find((x) => !x.done) || now.find((x) => !x.done);
-      if (next) goTicket(next.key, now.indexOf(next) > at ? 'r' : 'l');
-    }, 700);
-  }
-
-  function tick(key) {
-    const week = weekAt(weekOffset);
-    const id = week + '|' + key;
-    const cur = db[keyOf('tick', id)];
-    const on = !(cur && cur.on);
-    justTicked = on ? key : '';
-    put('tick', { id, on });
-    justTicked = '';
-    nextIfDone();
-  }
-  // A Check line: have it (ticked) or need it (bought with the rest, from the Pantry ticket).
-  function haveLine(key, need) {
-    const week = weekAt(weekOffset);
-    const t = db[keyOf('tick', week + '|' + key)];
-    const n = db[keyOf('tick', week + '|n:' + key)];
-    const isNeed = !!(n && n.on);
-    const isHave = !!(t && t.on) && !isNeed;
-    const ops = need
-      ? [upsertOp('tick', { id: week + '|n:' + key, on: !isNeed }), upsertOp('tick', { id: week + '|' + key, on: false })]
-      : [upsertOp('tick', { id: week + '|' + key, on: !isHave }), upsertOp('tick', { id: week + '|n:' + key, on: false })];
-    justTicked = !need && !isHave ? key : '';
-    lastHad = justTicked;
-    enqueue(ops);
-    justTicked = '';
-    nextIfDone();
-  }
-
-  function untickAll() {
-    const week = weekAt(weekOffset);
-    const list = L.shoppingList(week, db);
-    const ops = [];
-    for (const g of list.groups) {
-      for (const l of g.lines) {
-        if (l.on) ops.push(upsertOp('tick', { id: week + '|' + l.key, on: false }));
-        if (l.need) ops.push(upsertOp('tick', { id: week + '|n:' + l.key, on: false }));
-      }
-    }
-    shopTicket = '';
-    if (ops.length) enqueue(ops);
-  }
-
-  function addExtra(e) {
-    e.preventDefault();
-    const input = $('addInput');
-    const text = L.cleanLine(input.value, 200);
-    if (!text) return;
-    put('extra', { id: newId(), week: weekAt(weekOffset), text, qty: '', aisle: L.guessAisle(text) });
-    input.value = '';
-    input.focus();
-  }
-
-  // In the house as a rule: off the list in every week, until put back.
-  function setStaple(key, name, on) {
-    const prev = db[keyOf('staple', key)];
-    put('staple', { id: key, on });
-    toast(on ? `${name} is under Always in the house.` : `${name} is back on the list.`, () => restore('staple', key, prev));
-  }
-
-  function removeExtra(id) {
-    const prev = db[keyOf('extra', id)];
-    if (!prev) return;
-    drop('extra', id);
-    toast(`Removed ${prev.text}.`, () => restore('extra', id, prev));
+    return [...seen].sort((a, b) => b[1][0] - a[1][0] || b[1][1] - a[1][1]).slice(0, n).map(([id]) => recipe(id));
   }
 
   /* ---------- Recipes ---------- */
   let openRecipe = null; // id of the recipe on screen
-  let openServings = 0;
   let confirmDelete = false;
   let editing = undefined; // undefined: no form; null: a new recipe; id: editing that one
-  // A recipe opened from the Week tab: { day, meal, recipeId }. Back goes to the week, Change to its sheet.
-  let fromDay = null;
-  let weekY = 0;
-  const dayRecipeOpen = () => !!fromDay && openRecipe === fromDay.recipeId;
 
-  function openDayRecipe(day, meal, rec) {
-    weekY = window.scrollY;
-    fromDay = { day, meal, recipeId: rec.recipeId };
-    openRecipe = rec.recipeId;
-    openServings = rec.servings || 0;
-    srvWas = 0;
-    confirmDelete = false;
-    renderRecipes();
-    recipeScreen('view');
-    setTab('recipes');
-  }
-
-  function backToWeek() {
-    fromDay = null;
-    openRecipe = null;
-    recipeScreen('home');
-    setTab('week');
-    window.scrollTo(0, weekY);
-  }
-
-  // Leaving the list keeps its place, so Back comes to the same spot in the book.
+  // Leaving the list keeps its place, so Back comes to the same spot.
   let listY = 0;
   let shownAt = ''; // for Views: 'view:<recipe id>', 'form' or 'home', as last shown
   function recipeScreen(which) {
-    // Views: a recipe opened (from the list or a ticket) or the form; not the way back from the form.
+    // Views: a recipe opened from the list, or the form; not the way back from the form.
     const at = which === 'view' ? 'view:' + openRecipe : which;
     if (at !== shownAt && which !== 'home' && !(which === 'view' && shownAt === 'form')) Views.view(which === 'view' ? 'panel:recipe' : 'panel:recipe-form');
     shownAt = at;
@@ -857,429 +297,145 @@
     $('recipesHome').hidden = which !== 'home';
     $('recipeView').hidden = which !== 'view';
     $('recipeForm').hidden = which !== 'form';
-    // Back on the list at the same spot: the index keeps the letter it had, not a fresh guess.
-    if (which === 'home') holdSpy = Date.now() + 300;
     window.scrollTo(0, which === 'home' ? listY : 0);
-    if (which === 'home') flipAgain();
   }
 
-  // The list is an index you scroll through: each letter over its own card of recipes, one
-  // after another, with a thumb index down the right edge. Tap or drag the index to jump to a letter; the index
-  // follows along as you scroll. Searching shows every match on one page.
-  const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', '#'];
-  const COUNT_WORDS = ['no recipes', 'one recipe', 'two recipes', 'three recipes', 'four recipes', 'five recipes', 'six recipes', 'seven recipes', 'eight recipes', 'nine recipes', 'ten recipes'];
-  const LEAF = kitSvg('leaf', 15, 'leaf') + '<span class="sr">, vegetarian</span>';
-  let bookAt = null; // the letter whose section is at the top of the screen
-  let holdSpy = 0; // while a jump scrolls, the index keeps the letter jumped to
-  // What was last written, since the browser reads markup back in its own spelling.
-  let drawnPages = '';
-  let drawnThumbs = '';
-
-  const countWords = (n) => COUNT_WORDS[n] || n + ' recipes';
-  const letterName = (x) => (x === '#' ? 'Other' : x);
-  const pageId = (x) => 'page-' + (x === '#' ? 'num' : x);
-  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  // Accents fold to their letter (Ñ is N); a title that starts with a digit goes on the # page.
-  function letterOf(title) {
-    const c = title.normalize('NFD').replace(/[^A-Za-z0-9]/g, '').charAt(0).toUpperCase();
-    return LETTERS.includes(c) ? c : '#';
+  /* The list: strips, each a group of dishes, one of them open. Searching (a dish or an
+   * ingredient) shows every match instead. */
+  function groupsOf(all) {
+    const time = (r) => { const t = L.needs(r); return !t ? -1 : t.ahead ? Infinity : t.min; };
+    const where = (f) => all.filter((r) => f(time(r)));
+    return [
+      ['Most cooked', mostCooked(6)],
+      ['Up to 30 min', where((m) => m >= 0 && m <= 30)],
+      ['Up to an hour', where((m) => m > 30 && m <= 60)],
+      ['Longer', where((m) => m > 60 && m < Infinity)],
+      ['Start a day ahead', where((m) => m === Infinity)],
+      ['No time written', where((m) => m < 0)],
+      ['A to Z', all],
+    ].filter(([, list]) => list.length);
   }
-  function bookOf(all) {
-    const by = {};
-    for (const r of all) (by[letterOf(r.title)] ||= []).push(r);
-    return { by, used: LETTERS.filter((x) => by[x]) };
-  }
-  // That letter, or the next one that has recipes, or the last one.
-  function landOn(x, used) {
-    if (used.includes(x)) return x;
-    const i = LETTERS.indexOf(x);
-    return used.find((u) => LETTERS.indexOf(u) > i) || used[used.length - 1];
-  }
-
-  function entryHtml(r) {
-    return `<button type="button" class="entry" data-recipe="${r.id}"><span class="e-title">${esc(r.title)}${r.veg ? LEAF : ''}</span>`
-      + (r.time ? `<span class="e-time">${esc(r.time)}</span>` : '')
-      + '</button>';
-  }
-
-  function pageHtml(x, book) {
-    const list = book.by[x];
-    return `<section class="idx" id="${pageId(x)}" data-letter="${x}">`
-      + `<h2 class="idx-letter"><span aria-hidden="true">${x}</span><span class="sr">${letterName(x)}, ${countWords(list.length)}</span></h2>`
-      + `<div class="card">${list.map(entryHtml).join('')}</div>`
-      + '</section>';
-  }
-
-  function drawThumbs(book) {
-    const html = LETTERS.filter((x) => x !== '#' || book.by['#']).map((x) => (book.by[x]
-      ? `<button type="button" class="thumb" data-letter="${x}" aria-label="${letterName(x)}, ${countWords(book.by[x].length)}">${x}</button>`
-      : `<span class="thumb empty" data-letter="${x}" aria-hidden="true">${x}</span>`)).join('');
-    // Sync redraws every few seconds: leave the index alone when nothing changed, and keep
-    // the focus on its letter when it is drawn anew.
-    const box = $('thumbs');
-    if (drawnThumbs !== html) {
-      drawnThumbs = html;
-      const had = box.contains(document.activeElement) ? document.activeElement.dataset.letter : null;
-      box.innerHTML = html;
-      const again = had && box.querySelector(`button[data-letter="${had}"]`);
-      if (again) again.focus({ preventScroll: true });
-    }
-    markThumb();
-  }
-  function markThumb() {
-    for (const t of $('thumbs').children) {
-      const on = t.dataset.letter === bookAt;
-      t.classList.toggle('on', on);
-      if (t.tagName !== 'BUTTON') continue;
-      if (on) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current');
-    }
-  }
-
-  function drawBook(all) {
-    const book = bookOf(all);
-    const html = book.used.map((x) => pageHtml(x, book)).join('');
-    if (drawnPages !== html) { drawnPages = html; $('bookPages').innerHTML = html; }
-    bookAt = landOn(bookAt || book.used[0], book.used);
-    drawThumbs(book);
-    spy();
-  }
-
-  // Where a page sits once jumped to: just under the top of the screen, like the index.
-  const topGap = () => parseFloat(getComputedStyle($('thumbs')).top) || 10;
-
-  // As the list scrolls, the index marks the letter whose page is at the top of the screen,
-  // or the last one once the end of the list is reached.
-  function spy() {
-    if (Date.now() < holdSpy || openRecipe !== null || $('recipeBook').hidden || $('recipesHome').hidden || !$('v-recipes').classList.contains('on')) return;
-    const pages = $('bookPages').children;
-    if (!pages.length) return;
-    let at = pages[0].dataset.letter;
-    // The line a section has to pass to count. Over the last screen of scrolling it slides down
-    // to the bottom, so the short sections at the end, which never reach the top, still get
-    // their turn, one after another.
-    const top = topGap() + 60;
-    const bottom = innerHeight - document.querySelector('.tabs').offsetHeight - 24;
-    const left = document.documentElement.scrollHeight - innerHeight - scrollY;
-    const tail = innerHeight * 0.8;
-    const line = left < tail ? top + (bottom - top) * (1 - Math.max(0, left) / tail) : top;
-    for (const p of pages) {
-      if (p.getBoundingClientRect().top > line) break;
-      at = p.dataset.letter;
-    }
-    if (at !== bookAt) { bookAt = at; markThumb(); }
-  }
-
-  function jumpTo(x, smooth) {
-    const book = bookOf(recipes());
-    if (!book.used.length) return;
-    x = landOn(x, book.used);
-    const el = document.getElementById(pageId(x));
-    if (!el) return;
-    bookAt = x;
-    markThumb();
-    const glide = smooth && !calm();
-    holdSpy = Date.now() + (glide ? 900 : 150);
-    window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + scrollY - topGap()), behavior: glide ? 'smooth' : 'auto' });
-    $('bookSays').textContent = `${letterName(x)}, ${countWords(book.by[x].length)}`;
-  }
-
-  // The thumb index: tap a letter to glide to its page, or drag along it with a bubble
-  // showing the letter and the list follows the finger. An empty letter goes to the next one.
-  let scrub = null;
-  let scrubMoved = false;
-  function scrubTo(y) {
-    const kids = [...$('thumbs').children];
-    if (!kids.length) return;
-    const el = kids.find((k) => y < k.getBoundingClientRect().bottom) || kids[kids.length - 1];
-    const was = scrub;
-    scrub = el.dataset.letter;
-    const b = el.getBoundingClientRect();
-    const bubble = $('thumbBubble');
-    bubble.textContent = scrub;
-    bubble.classList.toggle('dim', el.classList.contains('empty'));
-    bubble.style.top = Math.round(b.top + b.height / 2 - 32) + 'px';
-    bubble.style.left = Math.round(b.left - 76) + 'px';
-    bubble.hidden = false;
-    if (was !== null && was !== scrub) { scrubMoved = true; jumpTo(scrub, false); }
-  }
-  function endScrub(jump) {
-    if (scrub === null) return;
-    const x = scrub;
-    scrub = null;
-    $('thumbBubble').hidden = true;
-    if (jump && !scrubMoved) jumpTo(x, true);
-    scrubMoved = false;
-  }
-
-  /* Flip through: one ticket per recipe on a rail, swiped sideways, the one in the middle in
-   * full and its neighbours a step back. A tap opens it; the spot is kept for coming back. */
-  let drawnFlip = '';
-  let flipSpot = false; // the deck is drawn but not yet scrolled to the kept recipe
-  const flipList = () => {
-    const q = $('findRecipe').value.toLowerCase().trim();
-    return q ? recipes().filter((r) => r.title.toLowerCase().includes(q)) : recipes();
+  const dishHtml = (r) => `<button type="button" class="dish" data-recipe="${r.id}">${plateHtml(r)}<span>${esc(L.shortTitle(r.title))}</span></button>`;
+  const stripHtml = (r) => {
+    const t = L.needs(r);
+    return `<li><button type="button" class="strip" data-recipe="${r.id}"><span class="strip-name">${esc(L.shortTitle(r.title))}</span>`
+      + `<span class="strip-sub">${t ? (t.ahead ? 'a day ahead' : long(t.min)) : ''}</span><span class="slice">${plateHtml(r)}</span></button></li>`;
   };
-  // Back on the deck (from a recipe, or another tab): the kept recipe in the middle again.
-  function flipAgain() {
-    if (ui.bookMode !== 'flip') return;
-    flipSpot = true;
-    drawFlip(flipList());
+  function groupHtml([name, list], open) {
+    return open
+      ? `<li class="group" data-open data-g="${name}"><h2 tabindex="-1">${name}</h2><div class="grid">${list.map(dishHtml).join('')}</div></li>`
+      : `<li data-g="${name}"><button type="button" class="strip" data-group="${name}" aria-expanded="false"><span class="strip-name">${name}</span><span class="peek">${list.slice(0, 3).map(plateHtml).join('')}</span></button></li>`;
   }
-  function flipCardHtml(r) {
-    const sub = /\((.+?)\)/.test(r.title) ? r.title.match(/\((.+?)\)/)[1] : '';
-    const names = [...new Set((r.ingredients || []).map((g) => g.item))];
-    const shown = names.slice(0, 9);
-    return `<button type="button" class="fcard" data-recipe="${r.id}" aria-label="${esc(r.title)}">`
-      + `<span class="f-top"><span class="f-letter" aria-hidden="true">${letterOf(r.title)}</span>${r.veg ? LEAF : ''}${r.time ? `<span class="f-time">${esc(r.time)}</span>` : ''}</span>`
-      + `<span class="f-title">${esc(L.shortTitle(r.title))}</span>${sub ? `<span class="f-sub">${esc(sub)}</span>` : ''}`
-      + (shown.length ? `<span class="f-ings">${shown.map(esc).join(' · ')}${names.length > shown.length ? ` <span class="f-more">+${names.length - shown.length}</span>` : ''}</span>` : '')
-      + `<span class="f-foot">${names.length ? plural(names.length, 'ingredient', 'ingredients') : ''}${names.length && r.steps.length ? ' · ' : ''}${r.steps.length ? plural(r.steps.length, 'step', 'steps') : ''}</span>`
-      + '</button>';
+  // Sync redraws every few seconds: the list is left alone when nothing on it changed.
+  let drawnList = '';
+  function drawList(html) {
+    if (drawnList === html) return;
+    drawnList = html;
+    $('recipeList').innerHTML = html;
   }
-  function drawFlip(list) {
-    const html = list.map(flipCardHtml).join('');
-    if (drawnFlip !== html) { drawnFlip = html; $('flipDeck').innerHTML = html || '<p class="empty-note">No recipes match.</p>'; flipSpot = true; }
-    if (flipSpot && !$('recipeFlip').hidden && !$('recipesHome').hidden && $('v-recipes').classList.contains('on')) {
-      flipSpot = false;
-      const cards = [...$('flipDeck').children];
-      const at = Math.max(0, cards.findIndex((c) => c.dataset.recipe === ui.flipAt));
-      if (cards[at]) $('flipDeck').scrollLeft = cards[at].offsetLeft - ($('flipDeck').clientWidth - cards[at].offsetWidth) / 2;
-    }
-    flipMark();
-  }
-  // The card nearest the middle is the one on show.
-  function flipMark() {
-    const deck = $('flipDeck');
-    const cards = [...deck.querySelectorAll('.fcard')];
-    if (!cards.length) { $('flipAt').textContent = ''; return; }
-    const mid = deck.scrollLeft + deck.clientWidth / 2;
-    let at = 0;
-    cards.forEach((c, i) => { if (Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid) < Math.abs(cards[at].offsetLeft + cards[at].offsetWidth / 2 - mid)) at = i; });
-    cards.forEach((c, i) => c.classList.toggle('on', i === at));
-    $('flipAt').textContent = `${at + 1} / ${cards.length}`;
-    if (ui.flipAt !== cards[at].dataset.recipe) { ui.flipAt = cards[at].dataset.recipe; saveUi(); }
-  }
-  function flipBy(by) {
-    const deck = $('flipDeck');
-    const cards = [...deck.querySelectorAll('.fcard')];
-    const at = cards.findIndex((c) => c.classList.contains('on'));
-    const to = cards[Math.min(cards.length - 1, Math.max(0, at + by))];
-    if (to) deck.scrollTo({ left: to.offsetLeft - (deck.clientWidth - to.offsetWidth) / 2, behavior: calm() ? 'auto' : 'smooth' });
-  }
-
   function renderRecipes() {
     const all = recipes();
-    $('recipeCount').textContent = all.length ? plural(all.length, 'recipe', 'recipes') : 'Your cookbook';
     const q = $('findRecipe').value.toLowerCase().trim();
-    const flip = ui.bookMode === 'flip' && all.length > 0;
-    for (const b of $('bookMode').children) b.setAttribute('aria-checked', String(b.dataset.mode === (flip ? 'flip' : 'list')));
-    $('recipeFlip').hidden = !flip;
-    const searching = !flip && (!!q || !all.length);
-    $('recipeBook').hidden = searching || flip;
-    $('recipeFound').hidden = !searching;
-    if (flip) {
-      endScrub(false);
-      $('recipeFound').innerHTML = '';
-      drawFlip(flipList());
-    } else if (searching) {
-      endScrub(false);
-      const hits = all.filter((r) => r.title.toLowerCase().includes(q));
-      $('recipeFound').innerHTML = hits.length
-        ? `<div class="idx"><p class="label found-n">${plural(hits.length, 'match', 'matches')}</p><div class="card">${hits.map(entryHtml).join('')}</div></div>`
-        : `<p class="empty-note">${all.length ? 'No recipes match.' : notYet() ? esc(waitNote()) : 'No recipes yet. Tap + to add one.'}</p>`;
+    if (!all.length) {
+      drawList(`<p class="none">${notYet() ? esc(waitNote()) : 'No recipes yet. Tap + to add one.'}</p>`);
+    } else if (q) {
+      const has = (s) => s.toLowerCase().includes(q);
+      const hits = all.filter((r) => has(r.title)).concat(all.filter((r) => !has(r.title) && r.ingredients.some((g) => has(g.item))));
+      drawList(hits.length ? `<ul class="strips">${hits.map(stripHtml).join('')}</ul>` : `<p class="none">No recipe with “${esc(q)}”.</p>`);
     } else {
-      $('recipeFound').innerHTML = '';
-      drawBook(all);
+      const groups = groupsOf(all);
+      const at = groups.some(([n]) => n === ui.group) ? ui.group : groups[0][0];
+      drawList(`<ul class="strips moves">${groups.map((g) => groupHtml(g, g[0] === at)).join('')}</ul>`);
     }
-
     if (openRecipe !== null) {
       const r = recipe(openRecipe);
       if (!r) { openRecipe = null; if (editing === undefined) recipeScreen('home'); return; }
       renderRecipeView(r);
     }
   }
-
-  // Each section ("For the marinade") under its own small heading, in the order written.
-  const ingsHtml = (r, factor) => L.ingredientGroups(r.ingredients).map((sec) => (sec.group ? `<h3 class="ing-sub">${esc(sec.group)}</h3>` : '')
-    + '<ul class="ings">' + sec.items.map((g) => `<li><span class="q">${esc(L.amountText(L.scale(g.qty, factor), g.unit))}</span><span>${esc(g.item)}</span></li>`).join('') + '</ul>').join('');
-
-  /* The recipe on the counter: tap an ingredient once it is out, tap a step to keep your place;
-   * amounts show inside the steps where they are used, and a time in a step is a timer. These
-   * marks are for this visit only. */
-  const ingOut = new Map(); // recipe id -> Set of ingredient indexes that are out
-  const stepAt = new Map(); // recipe id -> the step being cooked
-  let justOut = -1; // the ingredient just tapped: its line draws through once
-  const timers = new Map(); // 'recipe:step:part' -> { end, secs, done }
-  let timerTick = 0;
-  const clock = (s) => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-  function timerText(key, label) {
-    const t = timers.get(key);
-    if (!t) return label;
-    if (t.done) return '0:00';
-    return clock(Math.max(0, Math.ceil((t.end - Date.now()) / 1000)));
-  }
-  // Every timer pill on screen shows its own time; in Cook the soonest running one is also pinned
-  // to the top bar, so it stays in sight while you swipe on through the steps.
-  function paintTimers() {
-    for (const b of document.querySelectorAll('[data-tmr]')) {
-      const t = timers.get(b.dataset.tmr);
-      b.querySelector('.tmr-t').textContent = timerText(b.dataset.tmr, b.dataset.label);
-      b.classList.toggle('run', !!t && !t.done);
-      b.classList.toggle('up', !!t && t.done);
+  // Opening a group: the strips slide to their new place instead of jumping.
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function openGroup(name) {
+    const was = new Map([...document.querySelectorAll('.moves > li')].map((li) => [li.dataset.g, li.getBoundingClientRect().top]));
+    ui.group = name;
+    saveUi();
+    renderRecipes();
+    const now = [...document.querySelectorAll('.moves > li')];
+    const open = now.find((li) => li.dataset.g === name);
+    if (!open) return;
+    if (open.getBoundingClientRect().top < 0) window.scrollBy(0, open.getBoundingClientRect().top);
+    open.querySelector('h2').focus({ preventScroll: true });
+    if (calm() || !Element.prototype.animate) return;
+    for (const li of now) {
+      const by = was.get(li.dataset.g) - li.getBoundingClientRect().top;
+      if (by) li.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: kitMs('--slow', 280), easing: kitEase() });
     }
-    const pin = $('cookClock');
-    if (!pin) return;
-    const soon = [...timers.entries()].filter(([, t]) => !t.done).sort((a, b) => a[1].end - b[1].end)[0];
-    pin.hidden = !soon;
-    if (soon) pin.innerHTML = `${PLAY}${clock(Math.max(0, Math.ceil((soon[1].end - Date.now()) / 1000)))}`;
   }
-  function runTimers() {
-    clearInterval(timerTick);
-    if (![...timers.values()].some((t) => !t.done)) return;
-    timerTick = setInterval(() => {
-      for (const [, t] of timers) {
-        if (t.done) continue;
-        if (Date.now() >= t.end) {
-          t.done = true;
-          if (navigator.vibrate) navigator.vibrate([200, 120, 200]);
-          toast(`${t.label} is up.`);
-        }
-      }
-      paintTimers();
-      if (![...timers.values()].some((t) => !t.done)) clearInterval(timerTick);
-    }, 250);
+
+  /* ---------- One recipe ---------- */
+  // How many it is cooked for, remembered per recipe on this phone.
+  const servingsOf = (r) => (ui.srv && ui.srv[r.id]) || r.servings;
+  function setServings(r, n) {
+    ui.srv = Object.assign({}, ui.srv, { [r.id]: Math.min(50, Math.max(1, n)) });
+    saveUi();
   }
-  // A tap starts a timer; a second tap on a running one stops it.
-  function toggleTimer(b) {
-    const t = timers.get(b.dataset.tmr);
-    if (t && !t.done) timers.delete(b.dataset.tmr);
-    else timers.set(b.dataset.tmr, { end: Date.now() + Number(b.dataset.secs) * 1000, secs: Number(b.dataset.secs), label: b.dataset.label, done: false });
-    paintTimers();
-    runTimers();
-  }
-  const PLAY = kitSvg('play', 12);
-  function stepHtml(r, s, i, factor, at) {
-    // A step is pressed like a button (tap, Enter or Space); the one you are on is the current step.
-    return `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}" role="button" tabindex="0"${i === at ? ' aria-current="step"' : ''}><span class="n">${i + 1}</span><span>${partsHtml(r, s, i, factor)}</span></li>`;
-  }
-  function partsHtml(r, s, i, factor) {
-    return L.stepParts(r, i, factor).map((p, j) => {
-      if (p.amt) return `<b class="amt">${esc(p.amt)}</b>`;
-      if (p.timer) {
-        const key = r.id + ':' + i + ':' + j;
-        const t = timers.get(key);
-        return `<button type="button" class="tmr${t && !t.done ? ' run' : ''}${t && t.done ? ' up' : ''}" data-tmr="${key}" data-secs="${p.secs}" data-label="${esc(p.timer)}" aria-label="Timer ${esc(p.timer)}">${PLAY}<span class="tmr-t">${esc(timerText(key, p.timer))}</span></button>`;
-      }
-      return esc(p.text);
-    }).join('');
-  }
-  // Ingredients you can tap off, in their sections; the cook screen keeps the plain list.
-  function ingsTapHtml(r, factor) {
+  // Tap an ingredient once it is out, tap a step to keep your place. For this visit only.
+  const ingOut = new Map(); // recipe id -> Set of ingredient indexes that are out
+  const stepAt = new Map(); // recipe id -> the step marked
+  // Each section ("For the marinade") under its own small heading, in the order written.
+  function ingsHtml(r, factor) {
     const out = ingOut.get(r.id) || new Set();
-    let i = 0;
-    return L.ingredientGroups(r.ingredients).map((sec) => (sec.group ? `<h3 class="ing-sub">${esc(sec.group)}</h3>` : '')
-      + '<ul class="ings ings-tap">' + sec.items.map((g) => {
-        const k = r.ingredients.indexOf(g) >= 0 ? r.ingredients.indexOf(g) : i;
-        i++;
-        const on = out.has(k);
-        return `<li><button type="button" data-ing="${k}" aria-pressed="${on}"><span class="q">${esc(L.amountText(L.scale(g.qty, factor), g.unit))}</span><span><span class="ttl${on ? ' struck' + (justOut === k ? ' draw' : '') : ''}">${esc(g.item)}</span></span></button></li>`;
+    return L.ingredientGroups(r.ingredients).map((sec) => (sec.group ? `<h3>${esc(sec.group)}</h3>` : '')
+      + '<ul class="ings">' + sec.items.map((g) => {
+        const k = r.ingredients.indexOf(g);
+        return `<li><button type="button" data-ing="${k}" aria-pressed="${out.has(k)}"><span>${esc(g.item)}</span><b>${esc(L.amountText(L.scale(g.qty, factor), g.unit))}</b></button></li>`;
       }).join('') + '</ul>').join('');
   }
-  const PERSON = kitSvg('user', 16);
-  const CLOCK = kitSvg('clock', 16);
-  let srvWas = 0;
+  function tapIngredient(r, b) {
+    const out = ingOut.get(r.id) || new Set();
+    const k = Number(b.dataset.ing);
+    if (out.has(k)) out.delete(k); else out.add(k);
+    ingOut.set(r.id, out);
+    for (const x of document.querySelectorAll(`[data-ing="${k}"]`)) x.setAttribute('aria-pressed', String(out.has(k)));
+  }
+  // A step with the amounts it uses and its times in bold.
+  const partsHtml = (r, i, factor) => L.stepParts(r, i, factor).map((p) => (p.amt ? `<b class="amt">${esc(p.amt)}</b>` : p.timer ? `<b class="mins">${esc(p.timer)}</b>` : esc(p.text))).join('');
+  const partsText = (r, i, factor) => L.stepParts(r, i, factor).map((p) => p.amt || p.timer || p.text).join('');
+  const stepperHtml = (n, what, attr) => `<div class="stepper" role="group" aria-label="${what[1]}"><button type="button" class="icon" ${attr}="-1" aria-label="Fewer ${what[1]}">${kitSvg('minus', 24)}</button><output>${plural(n, what[0], what[1])}</output><button type="button" class="icon" ${attr}="1" aria-label="More ${what[1]}">${kitSvg('plus', 24)}</button></div>`;
 
   function renderRecipeView(r) {
-    const n = openServings || r.servings;
+    const n = servingsOf(r);
     const factor = n / r.servings;
-    const ings = ingsTapHtml(r, factor);
     const at = stepAt.has(r.id) ? stepAt.get(r.id) : -1;
-    const steps = r.steps.map((s, i) => stepHtml(r, s, i, factor, at)).join('');
-    const fd = dayRecipeOpen() ? fromDay : null;
-    const srvTick = srvWas && srvWas !== n ? ` tick${flip % 2 ? '' : '2'}` : '';
-    if (srvTick) flip++;
-    srvWas = n;
-    // From the week the meal is already planned: Change takes Plan it's place.
-    const icons = (fd ? '' : '<button type="button" class="round" data-planit aria-label="Plan it">' + kitSvg('calendar', 20) + '</button>')
-      + '<button type="button" class="round" data-edit aria-label="Edit">' + kitSvg('edit', 20) + '</button>';
-    $('recipeView').innerHTML = '<div class="detail">'
-      + (fd
-        ? `<div class="day-bar"><button type="button" class="round" data-back aria-label="Back to the week"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button><span class="day-bar-what">${esc(L.dayName(L.dateOfDayId(fd.day)))}'s ${fd.meal}</span><button type="button" class="btn btn-line btn-mid" data-change>Change</button>${icons}</div>`
-        : `<div class="day-bar"><button type="button" class="round" data-back aria-label="Back to recipes"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button><span class="grow"></span>${icons}</div>`)
-      + '<div class="rcard">'
-      + (r.veg ? VEG : '')
-      // The name in big letters; what is in its brackets ("Peruvian Beef Stir-Fry") under it.
-      + `<h1>${esc(L.shortTitle(r.title))}</h1>${/\((.+?)\)/.test(r.title) ? `<p class="h1-sub">${esc(r.title.match(/\((.+?)\)/)[1])}</p>` : ''}`
-      + `<div class="rmeta-row"><div class="stepper"><button type="button" data-rsrv="-1" aria-label="Fewer servings">${kitSvg('minus', 18)}</button><span class="srv" aria-label="${plural(n, 'serving', 'servings')}">${PERSON}<span class="num"><span class="${srvTick}">${n}</span></span></span><button type="button" data-rsrv="1" aria-label="More servings">${kitSvg('plus', 18)}</button></div>${r.time ? `<span class="rtime">${CLOCK}${esc(r.time)}</span>` : ''}</div>`
-      + (ings ? `<span class="label">Ingredients</span>${ings}` : '')
-      + (steps ? `<span class="label">Method</span><ol class="steps steps-tap">${steps}</ol>` : '')
-      + (r.notes ? `<span class="label">Notes</span><p class="notes">${esc(r.notes)}</p>` : '')
+    const name = L.shortTitle(r.title);
+    const by = P.PHOTOS[r.id];
+    const going = cooking && cooking.id === r.id && cooking.step > 0;
+    const html = '<header class="top">'
+      + `<span class="big">${plateHtml(r)}</span>`
+      + `<div class="top-bar"><button type="button" class="back" data-back>${kitSvg('chev-left', 24)}Recipes</button></div><span class="push"></span>`
+      + `<div class="half"><h1 style="${fit(name)}">${esc(name)}</h1><p class="when">${esc([timeText(r), r.veg ? 'vegetarian' : ''].filter(Boolean).join(', '))}</p></div>`
+      + `<div class="acts">${r.steps.length ? `<button type="button" class="btn" data-cook>${going ? 'Continue' : 'Cook'}</button>` : ''}<button type="button" class="btn btn-soft" data-edit>Edit</button></div></header>`
+      + '<div class="two">'
+      + (r.ingredients.length ? `<section class="part"><div class="part-head"><h2>Ingredients</h2>${stepperHtml(n, ['serving', 'servings'], 'data-rsrv')}</div>${ingsHtml(r, factor)}</section>` : '')
+      // A step is pressed like a button (tap, Enter or Space); the one you are on is the current step.
+      + (r.steps.length ? `<section class="part"><div class="part-head"><h2>Steps</h2></div><ol class="steps">${r.steps.map((s, i) => `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}" role="button" tabindex="0"${i === at ? ' aria-current="step"' : ''}><span class="n">${i + 1}</span><span>${partsHtml(r, i, factor)}</span></li>`).join('')}</ol></section>` : '')
       + '</div>'
-      + (r.steps.length ? `<button type="button" class="btn btn-red cook-cta" data-cook>${kitSvg('play', 16)}Cook</button>` : '')
+      + (r.notes ? `<section class="part"><div class="part-head"><h2>Notes</h2></div><p class="notes">${esc(r.notes)}</p></section>` : '')
+      + '<footer class="foot">'
+      + (by ? `<p>Photo: <a href="${esc(by.page)}" target="_blank" rel="noreferrer">${esc(by.by)}</a>, ${esc(by.lic)}</p>` : '')
       + (confirmDelete
-        ? `<div class="confirm" role="alert"><span>Delete ${esc(r.title)} for good? Days it is planned on keep its name.</span><div class="actions"><button type="button" class="btn btn-red grow" data-delyes>Delete</button><button type="button" class="btn btn-line" data-delno>Keep it</button></div></div>`
-        : '<button type="button" class="link-red" data-del>Delete this recipe</button>')
-      + '</div>';
-  }
-
-  /* ---------- Cook ---------- */
-  // The recipe at arm's length: what to get out first, then one step per screen, swiped up.
-  // The screen stays awake while it is open (where the browser allows it).
-  let cookOpener = null;
-  let cookServings = '';
-  let wake = null;
-  async function keepAwake(on) {
-    try {
-      if (on && 'wakeLock' in navigator) wake = await navigator.wakeLock.request('screen');
-      else if (!on && wake) { await wake.release(); wake = null; }
-    } catch (err) { wake = null; }
-  }
-  let cookOut = 0;
-  function openCook(r, n) {
-    const steps = r.steps;
-    const factor = n / r.servings;
-    const next = (i) => (i < steps.length ? `<p class="cook-next">Next: ${i + 1}. ${esc(steps[i].length > 70 ? steps[i].slice(0, 68).trim() + '…' : steps[i])}</p>` : '');
-    clearTimeout(cookOut);
-    $('cook').classList.remove('closing');
-    // Amounts and timers as on the recipe; a timer started there is still running here.
-    $('cook').innerHTML = '<div class="cook-top">'
-      + `<button type="button" class="round" data-cookx aria-label="Close"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button><span class="cook-title" id="cookTitle">${esc(L.shortTitle(r.title))}</span>`
-      + '<span class="cook-clock" id="cookClock" aria-live="off" hidden></span><span class="cook-at" id="cookAt"></span></div>'
-      + '<div class="cook-pages" id="cookPages">'
-      + `<section class="cook-page"><span class="label">Get ready</span>${ingsHtml(r, factor) || '<p class="cook-text">No ingredients written down.</p>'}${next(0)}</section>`
-      + steps.map((t, i) => `<section class="cook-page"><span class="cook-n" aria-hidden="true">${i + 1}</span><p class="cook-text"><span class="sr">Step ${i + 1} of ${steps.length}: </span>${partsHtml(r, t, i, factor)}</p>`
-        + (i === steps.length - 1 ? '<button type="button" class="btn btn-ink cook-done" data-cookx>Done</button>' : next(i + 1)) + '</section>').join('')
-      + '</div>';
-    cookOpener = document.activeElement;
-    Views.view('cook');
-    cookServings = plural(n, 'serving', 'servings');
-    $('cookAt').textContent = cookServings;
-    $('cook').hidden = false;
-    $('cook').focus({ preventScroll: true });
-    keepAwake(true);
-    paintTimers();
-    runTimers();
-  }
-  function closeCook() {
-    if ($('cook').hidden || $('cook').classList.contains('closing')) return;
-    keepAwake(false);
-    cookOut = leave($('cook'), () => { $('cook').hidden = true; $('cook').innerHTML = ''; });
-    if (cookOpener && document.contains(cookOpener)) cookOpener.focus({ preventScroll: true });
-  }
-  function cookSpot() {
-    const box = $('cookPages');
-    if (!box) return;
-    let at = 0;
-    [...box.children].forEach((p, i) => { if (p.offsetTop - box.offsetTop <= box.scrollTop + 20) at = i; });
-    const total = box.children.length - 1;
-    $('cookAt').textContent = at ? `Step ${at} of ${total}` : cookServings;
+        ? `<div class="confirm" role="alert"><span>Delete ${esc(name)}?</span><div class="actions"><button type="button" class="btn" data-delyes>Delete</button><button type="button" class="btn btn-line" data-delno>Keep it</button></div></div>`
+        : '<button type="button" class="link" data-del>Delete this recipe</button>')
+      + '</footer>';
+    if ($('recipeView').dataset.drawn === html) return;
+    $('recipeView').innerHTML = html;
+    $('recipeView').dataset.drawn = html;
   }
 
   function showRecipe(id) {
     openRecipe = id;
-    openServings = 0;
-    srvWas = 0;
     confirmDelete = false;
+    delete $('recipeView').dataset.drawn;
     renderRecipes();
     recipeScreen('view');
   }
@@ -1287,65 +443,33 @@
   function recipeViewAction(e) {
     const r = recipe(openRecipe);
     if (!r) return;
-    if (e.target.closest('[data-back]')) {
-      // The recipe folds back into the ticket it came from: a day on the rail, a flip ticket or a list row.
-      const card = recipeCard();
-      if (dayRecipeOpen()) {
-        const day = fromDay.day;
-        morph(card, () => { if (canMorph()) quietRail = true; backToWeek(); }, () => document.querySelector(`.day[data-day="${day}"]`));
-      } else {
-        const id = r.id;
-        morph(card, () => { openRecipe = null; recipeScreen('home'); },
-          () => (ui.bookMode === 'flip' ? document.querySelector(`.fcard[data-recipe="${id}"]`) : document.querySelector(`#recipesHome .entry[data-recipe="${id}"]`)));
-      }
-      return;
-    }
-    if (e.target.closest('[data-change]') && dayRecipeOpen()) {
-      const { day, meal } = fromDay;
-      backToWeek();
-      openDaySheet(day, meal);
-      return;
-    }
-    const s = e.target.closest('[data-rsrv]');
-    if (s) {
-      openServings = Math.min(50, Math.max(1, (openServings || r.servings) + Number(s.dataset.rsrv)));
-      renderRecipeView(r);
-      return;
-    }
-    const tm = e.target.closest('[data-tmr]');
-    if (tm) { toggleTimer(tm); return; }
-    const ing = e.target.closest('[data-ing]');
-    if (ing) {
-      const k = Number(ing.dataset.ing);
-      const out = ingOut.get(r.id) || new Set();
-      if (out.has(k)) out.delete(k); else { out.add(k); justOut = k; }
-      ingOut.set(r.id, out);
-      renderRecipeView(r);
-      justOut = -1;
-      return;
-    }
-    const step = e.target.closest('[data-step]');
-    if (step) { markStep(r, Number(step.dataset.step), false); return; }
-    if (e.target.closest('[data-cook]')) { openCook(r, openServings || r.servings); return; }
-    if (e.target.closest('[data-planit]')) { openPlanSheet(r.id, openServings); return; }
-    if (e.target.closest('[data-edit]')) { openForm(r.id); return; }
-    if (e.target.closest('[data-del]')) { confirmDelete = true; renderRecipeView(r); return; }
-    if (e.target.closest('[data-delno]')) { confirmDelete = false; renderRecipeView(r); return; }
-    if (e.target.closest('[data-delyes]')) deleteRecipe(r);
+    const on = (sel) => e.target.closest(sel);
+    if (on('[data-back]')) { openRecipe = null; recipeScreen('home'); return; }
+    const s = on('[data-rsrv]');
+    if (s) { setServings(r, servingsOf(r) + Number(s.dataset.rsrv)); renderRecipeView(r); refocus(`[data-rsrv="${s.dataset.rsrv}"]`); return; }
+    if (on('[data-ing]')) { tapIngredient(r, on('[data-ing]')); return; }
+    if (on('[data-step]')) { markStep(r, Number(on('[data-step]').dataset.step), false); return; }
+    if (on('[data-cook]')) { openCook(r); return; }
+    if (on('[data-edit]')) { openForm(r.id); return; }
+    if (on('[data-del]')) { confirmDelete = true; renderRecipeView(r); refocus('[data-delno]'); return; }
+    if (on('[data-delno]')) { confirmDelete = false; renderRecipeView(r); refocus('[data-del]'); return; }
+    if (on('[data-delyes]')) deleteRecipe(r);
+  }
+  // The page is drawn anew after a tap: the keyboard's place goes back to the same control.
+  function refocus(sel) {
+    const el = $('recipeView').querySelector(sel);
+    if (el) el.focus({ preventScroll: true });
   }
 
   // Mark a step as the one you are on (again: unmark it). From the keyboard, focus stays on it.
-  function markStep(r, i, refocus) {
+  function markStep(r, i, keys) {
     stepAt.set(r.id, stepAt.get(r.id) === i ? -1 : i);
     renderRecipeView(r);
-    if (refocus) {
-      const li = $('recipeView').querySelector(`li[data-step="${i}"]`);
-      if (li) li.focus({ preventScroll: true });
-    }
+    if (keys) refocus(`li[data-step="${i}"]`);
   }
 
   function deleteRecipe(r) {
-    // Days it is planned on keep its name as text, so the week still reads right.
+    // Days it was cooked on keep its name as text.
     const ops = [];
     const prevDays = []; // as they were, for Undo
     for (const d of Object.values(db)) {
@@ -1357,22 +481,185 @@
     ops.push(deleteOp('recipe', r.id));
     openRecipe = null;
     confirmDelete = false;
+    if (cooking && cooking.id === r.id) setCooking(null);
     enqueue(ops);
     recipeScreen('home');
     // Undo puts the recipe and its days back with fresh stamps, which beat the delete on the Worker.
-    toast(`Deleted ${r.title}.`, () => enqueue([upsertOp('recipe', r), ...prevDays.map((d) => upsertOp('day', d))]));
+    toast(`Deleted ${L.shortTitle(r.title)}.`, () => enqueue([upsertOp('recipe', r), ...prevDays.map((d) => upsertOp('day', d))]));
+  }
+
+  /* ---------- Cook: one step at a time, the photo coming in piece by piece ---------- */
+  /* A cook in progress is kept on the phone, so closing it, or iOS closing the app, loses
+   * neither the step nor the timers. step 0 is Get ready (the ingredients); 1 is the first step.
+   * { id, step, ends: [{ key, label, at }], at } */
+  const COOK_KEY = 'kitchen.cook';
+  let cooking = store.get(COOK_KEY);
+  if (!cooking || !Array.isArray(cooking.ends) || !(Date.now() - cooking.at < 8 * 3600e3)) cooking = null;
+  function setCooking(c) {
+    cooking = c;
+    if (c) store.set(COOK_KEY, c);
+    else { try { localStorage.removeItem(COOK_KEY); } catch (e) { /* blocked */ } }
+    paintGoing();
+    runTimers();
+  }
+  const clock = (s) => (s >= 3600 ? Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') : Math.floor(s / 60)) + ':' + String(s % 60).padStart(2, '0');
+  const leftOf = (e) => Math.max(0, Math.ceil((e.at - Date.now()) / 1000));
+
+  // A soft two-note bell, again every few seconds until the timer is tapped away. The tap that
+  // starts a timer is also what lets the iPhone play it.
+  let audio = null;
+  function unlockSound() {
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = 'playback'; // plays with the ring switch off
+      audio = audio || new AudioContext();
+      audio.resume();
+    } catch (e) { /* no sound here: the timer still says it is done */ }
+  }
+  function chime() {
+    window.dispatchEvent(new Event('kitchen-chime'));
+    if (!audio) return;
+    audio.resume();
+    for (const [hz, wait] of [[659, 0], [880, 0.28]]) {
+      const o = audio.createOscillator();
+      const g = audio.createGain();
+      const t = audio.currentTime + wait;
+      o.frequency.value = hz;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.35, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.4);
+      o.connect(g).connect(audio.destination);
+      o.start(t);
+      o.stop(t + 1.5);
+    }
+  }
+  let timerTick = 0;
+  let rangAt = 0;
+  function runTimers() {
+    clearInterval(timerTick);
+    if (!cooking || !cooking.ends.length) return;
+    const tick = () => {
+      paintClocks();
+      paintGoing();
+      if (cooking && cooking.ends.some((e) => !leftOf(e)) && Date.now() - rangAt > 3500) { rangAt = Date.now(); chime(); }
+    };
+    tick();
+    timerTick = setInterval(tick, 500);
+  }
+
+  // The bar over the tabs while a cook is put aside.
+  function paintGoing() {
+    const r = cooking && recipe(cooking.id);
+    const show = !!r && $('cook').hidden && (cooking.step > 0 || cooking.ends.length > 0);
+    $('going').hidden = !show;
+    if (!show) return;
+    const soon = cooking.ends.map(leftOf).sort((a, b) => a - b)[0];
+    $('goingWhat').textContent = L.shortTitle(r.title);
+    $('goingAt').textContent = soon === 0 ? 'Time is up' : soon ? clock(soon) : cooking.step ? `Step ${cooking.step} of ${r.steps.length}` : '';
+  }
+
+  // The screen stays awake while it is open (where the browser allows it).
+  let wake = null;
+  async function keepAwake(on) {
+    try {
+      if (on && 'wakeLock' in navigator) wake = await navigator.wakeLock.request('screen');
+      else if (!on && wake) { await wake.release(); wake = null; }
+    } catch (err) { wake = null; }
+  }
+  let cookOpener = null;
+  let cookOut = 0;
+  function openCook(r) {
+    clearTimeout(cookOut);
+    $('cook').classList.remove('closing');
+    if (!cooking || cooking.id !== r.id) cooking = { id: r.id, step: 0, ends: [], at: Date.now() };
+    $('cookPlate').innerHTML = P.cookPlateHtml(r);
+    cookOpener = document.activeElement;
+    Views.view('cook');
+    $('cook').hidden = false;
+    document.documentElement.classList.add('still');
+    setCooking(Object.assign({}, cooking, { at: Date.now() }));
+    paintCook();
+    $('cook').focus({ preventScroll: true });
+    keepAwake(true);
+  }
+  function closeCook() {
+    if ($('cook').hidden || $('cook').classList.contains('closing')) return;
+    keepAwake(false);
+    document.documentElement.classList.remove('still');
+    cookOut = leave($('cook'), () => { $('cook').hidden = true; paintGoing(); });
+    const r = openRecipe !== null && recipe(openRecipe);
+    if (r) renderRecipeView(r); // Cook, or Continue
+    if (cookOpener && document.contains(cookOpener)) cookOpener.focus({ preventScroll: true });
+  }
+  function paintCook() {
+    const r = cooking && recipe(cooking.id);
+    if (!r) { closeCook(); return; }
+    const factor = servingsOf(r) / r.servings;
+    const last = r.steps.length;
+    const at = Math.min(cooking.step, last);
+    $('cookTitle').textContent = L.shortTitle(r.title) + (at ? `, step ${at} of ${last}` : ', get ready');
+    $('cookPrev').hidden = !at;
+    $('cookPrevText').textContent = at > 1 ? partsText(r, at - 2, factor) : 'Ingredients';
+    $('cookPlate').hidden = !at;
+    for (const el of $('cookPlate').querySelectorAll('[data-at]')) {
+      const when = Number(el.dataset.at);
+      el.classList.toggle('on', el.classList.contains('halo') ? when === at && at < last : when <= at);
+    }
+    const text = at ? r.steps[at - 1] : '';
+    $('cookText').className = 'cook-text ' + (!at ? 'cook-list' : text.length > 170 ? 'step-long' : text.length > 95 ? 'step-mid' : 'step-big');
+    $('cookText').innerHTML = at ? `<p>${partsHtml(r, at - 1, factor)}</p>` : ingsHtml(r, factor) || '<p>No ingredients written down.</p>';
+    $('cookNow').scrollTop = 0;
+    $('cookNext').querySelector('b').textContent = at === last ? 'Done' : at ? 'Next' : 'Start';
+    $('cookNext').querySelector('small').textContent = at < last ? partsText(r, at, factor) : '';
+    $('cookNext').classList.toggle('last', at === last);
+    drawnClocks = '';
+    paintClocks();
+  }
+  // The times this step names, each a timer to start, then the ones running, from any step.
+  let drawnClocks = '';
+  function paintClocks() {
+    if (!cooking || $('cook').hidden) return;
+    const r = recipe(cooking.id);
+    if (!r) return;
+    const at = cooking.step;
+    const mine = at ? L.stepParts(r, at - 1, 1).map((p, j) => ({ key: at + ':' + j, label: p.timer, secs: p.secs })).filter((t) => t.label && !cooking.ends.some((e) => e.key === t.key)) : [];
+    const html = mine.map((t) => `<button type="button" class="clock" data-start="${t.key}" data-secs="${t.secs}" data-label="${esc(t.label)}">${kitSvg('clock', 24)}Start ${esc(t.label)}</button>`).join('')
+      + cooking.ends.map((e) => `<button type="button" class="clock run${leftOf(e) ? '' : ' up'}" data-stop="${e.key}" aria-label="Stop the ${esc(e.label)} timer">${kitSvg('clock', 24)}${leftOf(e) ? clock(leftOf(e)) : 'Time is up'}${kitSvg('close', 20)}</button>`).join('');
+    if (html === drawnClocks) return;
+    drawnClocks = html;
+    $('cookClocks').innerHTML = html;
+  }
+  function cookStep(by) {
+    const r = cooking && recipe(cooking.id);
+    if (!r) { closeCook(); return; }
+    if (by > 0 && cooking.step >= r.steps.length) { doneCooking(r); return; }
+    setCooking(Object.assign({}, cooking, { step: Math.max(0, Math.min(r.steps.length, cooking.step + by)), at: Date.now() }));
+    paintCook();
+  }
+  /* Done: tonight's dinner is noted, so Most cooked stays right without planning anything.
+   * It is the same day record a planned dinner was; another dinner already there is left alone. */
+  function doneCooking(r) {
+    const day = L.mealId(L.dayIdOf(today()), WHO, 'dinner');
+    const was = dayRec(day);
+    setCooking(null);
+    closeCook();
+    if (was && was.recipeId !== r.id) return;
+    const tickId = day.slice(0, day.indexOf(':')) + '|c:' + day.slice(day.indexOf(':') + 1);
+    const ops = [upsertOp('tick', { id: tickId, on: true })];
+    if (!was) ops.push(upsertOp('day', { id: day, kind: 'recipe', recipeId: r.id, text: '', servings: servingsOf(r) }));
+    enqueue(ops);
+    toast('Marked as cooked.', () => enqueue([deleteOp('tick', tickId), ...(was ? [] : [deleteOp('day', day)])]));
   }
 
   /* ---------- Recipe form ---------- */
   function ingRow(g) {
     const row = document.createElement('div');
-    row.className = 'ing';
+    row.className = 'ing'; // the aisle is still kept with an ingredient, guessed, not asked
     const n = $('fIngredients').querySelectorAll('.ing').length + 1;
     row.innerHTML = `<input class="i-qty" inputmode="decimal" placeholder="2" aria-label="Amount, row ${n}">`
       + `<input class="i-unit" list="units" placeholder="g" maxlength="20" aria-label="Unit, row ${n}" autocapitalize="off">`
       + `<input class="i-item" placeholder="Item" maxlength="120" aria-label="Item, row ${n}">`
       + `<button type="button" class="ing-del" aria-label="Remove row ${n}"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>`
-      + `<select class="i-aisle" aria-label="Aisle, row ${n}">${L.AISLES.map(([k, name]) => `<option value="${k}">${esc(name)}</option>`).join('')}</select>`;
+      + `<select class="i-aisle" hidden>${L.AISLES.map(([k, name]) => `<option value="${k}">${esc(name)}</option>`).join('')}</select>`;
     row.querySelector('.i-qty').value = g && g.qty != null ? String(Math.round(g.qty * 1000) / 1000) : '';
     row.querySelector('.i-unit').value = (g && g.unit) || '';
     row.querySelector('.i-item').value = (g && g.item) || '';
@@ -1402,8 +689,7 @@
     const list = (v) => (Array.isArray(v) ? v : []);
     const r = draft ? Object.assign({ title: '', servings: 2, time: '', veg: false, notes: '' }, draft.item, { ingredients: list(draft.item.ingredients), steps: list(draft.item.steps) })
       : id ? recipe(id) : null;
-    $('formLabel').textContent = draft ? 'Not saved' : r ? 'Edit' : 'New recipe';
-    $('formTitle').textContent = r && r.title ? r.title : 'Add a recipe';
+    $('formTitle').textContent = draft ? 'Not saved yet' : r ? 'Edit recipe' : 'New recipe';
     $('fTitle').value = r ? r.title : '';
     $('fServings').value = r ? r.servings : 2;
     $('fTime').value = r ? r.time : '';
@@ -1537,33 +823,31 @@
   function renderDough() {
     const s = dough();
     const d = L.doughCalc(s);
-    $('dSize').textContent = s.size + '″';
-    $('dCount').textContent = s.count;
-    for (const b of document.querySelectorAll('[data-thick]')) b.setAttribute('aria-checked', String(b.dataset.thick === s.thickness));
-    $('dGf').checked = !!s.gf;
-    $('dBall').textContent = L.ballGrams(d.ball) + ' g';
-    $('dFlour').textContent = L.grams(d.flour) + ' g';
-    $('dRows').innerHTML = d.rows.map((r) => {
-      if (r.key === 'flour') return `<li class="drow"><span>${esc(r.label)}</span><b>${L.grams(r.grams)} g</b><span class="pct fixed">100%</span></li>`;
-      const tweaked = Math.abs(r.pct - r.base) > 1e-9;
-      let html = `<li class="drow"><span>${esc(r.label)}</span><b>${L.grams(r.grams)} g</b><button type="button" class="pct${tweaked ? ' tweaked' : ''}" data-tweak="${r.key}" aria-expanded="${tweakOpen === r.key}" aria-label="${esc(r.label)}: ${L.pctText(r.pct)}. Change">${L.pctText(r.pct)}</button></li>`;
-      if (tweakOpen === r.key) {
-        html += `<li class="tweak"><span>Baker's percentage</span><div class="stepper"><button type="button" data-tw="-1" aria-label="Less">${kitSvg('minus', 18)}</button><span>${L.pctText(r.pct)}</span><button type="button" data-tw="1" aria-label="More">${kitSvg('plus', 18)}</button></div>`
-          + (tweaked ? `<button type="button" class="quiet" data-twreset>Back to ${L.pctText(r.base)}</button>` : '<span></span>') + '</li>';
-      }
-      return html;
-    }).join('');
     const t = today();
     const plan = L.pizzaPlan(s.night, s.gf, t);
     $('nTitle').textContent = plan.title;
+    $('nTitle').style.cssText = fit(plan.title);
     $('nBody').textContent = plan.body;
-    if (document.activeElement !== $('nDate')) $('nDate').value = s.night || '';
-    const usable = !!s.night && s.night >= t;
-    $('nWeek').disabled = !usable;
-    $('nShop').disabled = !usable;
-    $('bakeNote').textContent = L.bakeNote(s.thickness);
-    renderToppings(s);
+    $('dCount').textContent = plural(s.count, 'pizza', 'pizzas');
+    $('dSize').textContent = s.size + ' inch';
+    $('dNights').innerHTML = Array.from({ length: 10 }, (_, i) => L.addDays(t, i))
+      .map((x) => `<button type="button" class="night" data-night="${x}" aria-pressed="${s.night === x}" aria-label="${L.longDate(x)}"><span>${L.dayName(x).slice(0, 3)}</span><b>${+x.slice(8)}</b></button>`).join('');
+    for (const b of document.querySelectorAll('[data-thick]')) b.setAttribute('aria-checked', String(b.dataset.thick === s.thickness));
+    $('dGf').checked = !!s.gf;
+    // Grams, with the baker's percentage beside it: tap that to change it.
+    $('dRows').innerHTML = d.rows.map((r) => {
+      if (r.key === 'flour') return `<li><span>${esc(r.label)}</span><span class="pct">100%</span><b>${L.grams(r.grams)} g</b></li>`;
+      const tweaked = Math.abs(r.pct - r.base) > 1e-9;
+      let html = `<li><span>${esc(r.label)}</span><button type="button" class="pct${tweaked ? ' tweaked' : ''}" data-tweak="${r.key}" aria-expanded="${tweakOpen === r.key}" aria-label="${esc(r.label)}: ${L.pctText(r.pct)}. Change">${L.pctText(r.pct)}</button><b>${L.grams(r.grams)} g</b></li>`;
+      if (tweakOpen === r.key) {
+        html += `<li class="tweak"><div class="stepper"><button type="button" class="icon" data-tw="-1" aria-label="Less">${kitSvg('minus', 24)}</button><output>${L.pctText(r.pct)}</output><button type="button" class="icon" data-tw="1" aria-label="More">${kitSvg('plus', 24)}</button></div>`
+          + (tweaked ? `<button type="button" class="link" data-twreset>Back to ${L.pctText(r.base)}</button>` : '') + '</li>';
+      }
+      return html;
+    }).join('');
+    $('dBalls').textContent = `Make ${plural(s.count, 'ball', 'balls')} of ${L.ballGrams(d.ball)} g`;
     $('dSteps').innerHTML = (s.gf ? L.STEPS_GF : L.STEPS_NY).map((x, i) => `<li><span class="n">${i + 1}</span><span>${esc(x)}</span></li>`).join('');
+    $('bakeNote').textContent = L.bakeNote(s.thickness).replace(/^./, (x) => x.toUpperCase());
   }
 
   function doughAction(e) {
@@ -1591,78 +875,13 @@
       setDough({ tweaks });
       return;
     }
-    const tk = e.target.closest('[data-topk]');
-    if (tk) { if (tk.dataset.topk !== topKind()) { ui.topKind = tk.dataset.topk; saveUi(); renderDough(); } return; }
-    const dt = e.target.closest('[data-deltop]');
-    if (dt) { removeTopping(Number(dt.dataset.deltop)); return; }
+    const night = e.target.closest('[data-night]');
+    if (night) { setDough({ night: night.dataset.night }); return; }
     if (e.target.closest('[data-twreset]') && tweakOpen) {
       const tweaks = Object.assign({}, s.tweaks);
       delete tweaks[tweakOpen];
       setDough({ tweaks });
     }
-  }
-
-  // Toppings: one list for pizza nights and one for flammkuchen, on the shopping list every such night.
-  const topKind = () => (L.TOPPING_NIGHTS.includes(ui.topKind) ? ui.topKind : 'pizza');
-  const toppingsOf = (s) => Object.assign({ pizza: [], flammkuchen: [] }, s.toppings || {});
-  function renderToppings(s) {
-    const k = topKind();
-    for (const b of document.querySelectorAll('[data-topk]')) b.setAttribute('aria-checked', String(b.dataset.topk === k));
-    $('topNote').textContent = k === 'pizza' ? 'On the shopping list every pizza night.' : 'On the shopping list every night with Flammkuchen in the week.';
-    $('topInput').placeholder = k === 'pizza' ? '250 g mozzarella' : '200 g crème fraîche';
-    const list = toppingsOf(s)[k];
-    $('topList').innerHTML = list.length
-      ? list.map((g, i) => `<div class="trow"><span class="tname">${esc(g.item)}</span><span class="tqty">${esc(L.amountText(g.qty, g.unit))}</span><button type="button" class="sdel" data-deltop="${i}" aria-label="Remove ${esc(g.item)}"><svg width="20" height="20" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></div>`).join('')
-      : `<p class="empty-note top-empty">${notYet() ? esc(waitNote()) : 'No toppings yet.'}</p>`;
-  }
-  function addTopping(e) {
-    e.preventDefault();
-    const input = $('topInput');
-    const p = L.parseItemLine(input.value);
-    if (!p.item) return;
-    const item = (p.item.charAt(0).toUpperCase() + p.item.slice(1)).slice(0, 120);
-    const k = topKind();
-    const all = toppingsOf(dough());
-    if (all[k].length >= 30) { toast('That is 30 toppings, the most a list can hold.'); return; }
-    const qty = p.qty === null ? null : Math.round(p.qty * 1000) / 1000;
-    // The Worker refuses the whole dough record over one such amount (0.0004 rounds to 0).
-    if (!L.qtyOk(qty)) { toast('The amount must be from 0.001 to 100000.'); return; }
-    setDough({ toppings: Object.assign({}, all, { [k]: all[k].concat([{ qty, unit: p.unit.slice(0, 20), item, aisle: L.guessAisle(item) }]) }) });
-    input.value = '';
-    input.focus();
-  }
-  function removeTopping(i) {
-    const k = topKind();
-    const all = toppingsOf(dough());
-    const g = all[k][i];
-    if (!g) return;
-    const before = all[k];
-    setDough({ toppings: Object.assign({}, all, { [k]: before.filter((_, j) => j !== i) }) });
-    toast(`Removed ${g.item}.`, () => setDough({ toppings: Object.assign({}, toppingsOf(dough()), { [k]: before }) }));
-  }
-
-  function addNightToWeek() {
-    const s = dough();
-    if (!s.night) return;
-    planFor(L.dayIdOf(s.night), 'dinner', { kind: 'pizza', servings: s.count }, `Pizza night is on ${L.longDate(s.night)}.`);
-  }
-
-  function addNightToShopping() {
-    const s = dough();
-    if (!s.night) return;
-    const d = L.doughCalc(s);
-    const week = L.isoWeek(s.night).week;
-    const want = [
-      { text: s.gf ? 'Gluten free flour' : 'Bread flour', qty: L.grams(d.flour) + ' g' },
-      { text: 'Active dry yeast', qty: L.grams(d.rows.find((r) => r.key === 'yeast').grams) + ' g' },
-    ];
-    const extras = Object.values(db).filter((x) => x.type === 'extra' && x.week === week);
-    const ops = want.map((w) => {
-      const same = extras.find((x) => x.text.toLowerCase() === w.text.toLowerCase());
-      return upsertOp('extra', { id: same ? same.id : newId(), week, text: w.text, qty: w.qty, aisle: 'baking' });
-    });
-    enqueue(ops);
-    toast(`Flour and yeast are on the list for week ${weekNum(week)}.`);
   }
 
   /* ---------- Toast ---------- */
@@ -1688,10 +907,9 @@
   /* ---------- Render all ---------- */
   function renderAll() {
     renderTabs();
-    renderWeek();
-    renderShop();
     renderRecipes();
     renderDough();
+    paintGoing();
   }
 
   /* ---------- Sync ---------- */
@@ -1973,10 +1191,10 @@
   const refusedId = (o) => opKey(o) + '@' + o.item.updatedAt;
 
   function refusedSheetHtml() {
-    return sheetHead(plural(st.refused.length, 'change', 'changes'), 'Not saved')
+    return sheetHead('Not saved')
       + st.refused.map((o) => `<div class="confirm"><span><b>${esc(refusedWhat(o))}</b><br>${esc(refusedWhy(o))}</span><div class="actions">`
         + (canReopen(o)
-          ? `<button type="button" class="btn btn-red grow" data-ropen="${esc(refusedId(o))}">Open it</button><button type="button" class="btn btn-line" data-rdrop="${esc(refusedId(o))}">Discard</button>`
+          ? `<button type="button" class="btn" data-ropen="${esc(refusedId(o))}">Open it</button><button type="button" class="btn btn-line" data-rdrop="${esc(refusedId(o))}">Discard</button>`
           : `<button type="button" class="btn btn-line" data-rdrop="${esc(refusedId(o))}">OK</button>`)
         + '</div></div>').join('');
   }
@@ -2023,196 +1241,58 @@
   document.addEventListener('touchstart', () => {}, { passive: true });
   document.addEventListener('click', (e) => {
     const tabBtn = e.target.closest('[data-tab]');
-    if (tabBtn) { setTab(tabBtn.dataset.tab); return; }
+    if (tabBtn) setTab(tabBtn.dataset.tab);
   });
-  // A new week comes in from the side it lies on; the shopping list follows the same week.
-  const goWeek = (by) => {
-    const to = by ? weekOffset + by : 0;
-    if (to === weekOffset) return;
-    railFrom = to > weekOffset ? 'r' : 'l';
-    weekOffset = to;
-    shopTicket = '';
-    renderWeek();
-    renderShop();
-  };
-  /* A link straight onto one week's Week view (Morning's Sunday "plan next week" card):
-   * #week=2026-W50 (or next). It is read on load and when
-   * the hash changes, then taken off the address, so a reload or Add to Home Screen opens as usual.
-   * The ?c= in the address works as before. */
-  function linkedWeek() {
-    if (!location.hash) return null;
-    const h = new URLSearchParams(location.hash.slice(1));
-    if (!h.has('week')) return null;
-    history.replaceState(null, '', location.pathname + location.search);
-    const by = L.linkWeekOffset(h.get('week'), today());
-    return by === null ? null : { by };
-  }
-  window.addEventListener('hashchange', () => {
-    const go = linkedWeek();
-    if (!go) return;
-    if (sheet) closeSheet();
-    if (!$('cook').hidden) closeCook();
-    if (go.by !== weekOffset) { railFrom = go.by > weekOffset ? 'r' : 'l'; weekOffset = go.by; shopTicket = ''; }
-    if (ui.tab !== 'week') setTab('week'); else renderWeek();
-    renderShop();
-  });
-  $('prevWeek').addEventListener('click', () => goWeek(-1));
-  $('nextWeek').addEventListener('click', () => goWeek(1));
-  $('thisWeek').addEventListener('click', () => goWeek(0));
-  $('shopPrev').addEventListener('click', () => goWeek(-1));
-  $('shopNext').addEventListener('click', () => goWeek(1));
-  // A meal with a recipe opens the recipe; anything else opens the sheet to plan it.
-  $('days').addEventListener('click', (e) => {
-    if (e.target.closest('[data-goshop]')) { setTab('shop'); return; }
-    const ck = e.target.closest('[data-cooked]');
-    if (ck) {
-      const id = ck.dataset.cooked;
-      const on = !isCooked(id);
-      justCooked = on ? id : '';
-      put('tick', { id: cookedId(id), on });
-      justCooked = '';
-      return;
-    }
-    const b = e.target.closest('[data-day]');
-    if (!b) return;
-    const line = e.target.closest('[data-m]');
-    const meal = line ? line.dataset.m : 'dinner';
-    const rec = dayRec(L.mealId(b.dataset.day, WHO, meal));
-    if (rec && rec.kind === 'recipe' && recipe(rec.recipeId)) morph(b, () => openDayRecipe(b.dataset.day, meal, rec), recipeCard);
-    else openDaySheet(b.dataset.day, meal);
-  });
-
   $('sheet').addEventListener('click', (e) => {
     if (e.target.closest('[data-close]')) { closeSheet(); return; }
-    if (!sheet) return;
-    if (sheet.kind === 'day') daySheetAction(e);
-    else if (sheet.kind === 'plan') planSheetAction(e);
-    else if (sheet.kind === 'refused') refusedSheetAction(e);
-  });
-  $('sheet').addEventListener('submit', (e) => {
-    if (sheet && sheet.kind === 'day' && e.target.id === 'writeForm') daySheetWrite(e);
-  });
-  $('sheet').addEventListener('input', (e) => {
-    if (e.target.id === 'pickFind' && sheet && sheet.kind === 'day') {
-      const rec = dayRec(sheet.id);
-      $('picks').innerHTML = pickListHtml(rec && rec.recipeId, e.target.value);
-    }
+    if (sheet) refusedSheetAction(e);
   });
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !$('cook').hidden) { e.preventDefault(); closeCook(); return; }
+    if (!$('cook').hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); closeCook(); }
+      if (e.key === 'ArrowRight') cookStep(1);
+      if (e.key === 'ArrowLeft') cookStep(-1);
+      return;
+    }
     if (e.key === 'Escape' && sheet) { e.preventDefault(); closeSheet(); }
   });
   $('cook').addEventListener('click', (e) => {
-    if (e.target.closest('[data-cookx]')) { closeCook(); return; }
-    const tm = e.target.closest('[data-tmr]');
-    if (tm) toggleTimer(tm);
+    const on = (sel) => e.target.closest(sel);
+    if (on('[data-cookx]')) { closeCook(); return; }
+    if (on('#cookNext')) { cookStep(1); return; }
+    if (on('#cookPrev')) { cookStep(-1); return; }
+    if (on('[data-ing]')) { tapIngredient(recipe(cooking.id), on('[data-ing]')); return; }
+    const go = on('[data-start]');
+    if (go) {
+      unlockSound();
+      const d = go.dataset;
+      setCooking(Object.assign({}, cooking, { ends: cooking.ends.concat([{ key: d.start, label: d.label, at: Date.now() + Number(d.secs) * 1000 }]) }));
+    }
+    const stop = on('[data-stop]');
+    if (stop) { setCooking(Object.assign({}, cooking, { ends: cooking.ends.filter((x) => x.key !== stop.dataset.stop) })); paintClocks(); }
   });
-  $('cook').addEventListener('scroll', cookSpot, true);
+  $('goingOpen').addEventListener('click', () => {
+    const r = cooking && recipe(cooking.id);
+    if (r) openCook(r);
+  });
+  $('goingStop').addEventListener('click', () => {
+    const was = cooking;
+    setCooking(null);
+    renderRecipes();
+    toast('Stopped cooking.', () => { setCooking(was); renderRecipes(); });
+  });
   // The lock lapses when the phone locks or the app goes to the background; take it again.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('cook').hidden) keepAwake(true); });
 
-  $('addForm').addEventListener('submit', addExtra);
-  $('addOpen').addEventListener('click', () => {
-    const f = $('addForm');
-    f.hidden = !f.hidden;
-    $('addOpen').setAttribute('aria-expanded', String(!f.hidden));
-    if (!f.hidden) $('addInput').focus();
-  });
-  $('shopPips').addEventListener('click', (e) => {
-    const p = e.target.closest('[data-ticket]');
-    if (!p) return;
-    const keys = [...$('shopPips').children].map((b) => b.dataset.ticket);
-    goTicket(p.dataset.ticket, keys.indexOf(p.dataset.ticket) > keys.indexOf(shopTicket) ? 'r' : 'l');
-  });
-  $('shopList').addEventListener('click', (e) => {
-    const del = e.target.closest('[data-delx]');
-    if (del) { removeExtra(del.dataset.delx); return; }
-    const st1 = e.target.closest('[data-staple]');
-    if (st1) { setStaple(st1.dataset.staple, st1.dataset.name, true); return; }
-    const st0 = e.target.closest('[data-unstaple]');
-    if (st0) { setStaple(st0.dataset.unstaple, st0.dataset.name, false); return; }
-    const hv = e.target.closest('[data-have]');
-    if (hv) { haveLine(hv.dataset.have, false); return; }
-    const nd = e.target.closest('[data-need]');
-    if (nd) { haveLine(nd.dataset.need, true); return; }
-    const go = e.target.closest('[data-tgo]');
-    if (go) { stepTicket(Number(go.dataset.tgo)); return; }
-    if (e.target.closest('[data-untick]')) { untickAll(); return; }
-    const t = e.target.closest('[data-tick]');
-    if (t) tick(t.dataset.tick);
-  });
-  // A sideways swipe on the ticket walks to the next or the previous aisle.
-  let swipe = null;
-  $('shopList').addEventListener('pointerdown', (e) => { if (e.target.closest('#sticket')) swipe = { x: e.clientX, y: e.clientY }; });
-  $('shopList').addEventListener('pointerup', (e) => {
-    if (!swipe) return;
-    const dx = e.clientX - swipe.x;
-    const dy = e.clientY - swipe.y;
-    swipe = null;
-    if (Math.abs(dx) > 60 && Math.abs(dy) < 40) stepTicket(dx < 0 ? 1 : -1);
-  });
-  $('shopList').addEventListener('pointercancel', () => { swipe = null; });
-
   $('findRecipe').addEventListener('input', renderRecipes);
-  $('bookMode').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-mode]');
-    if (!b || b.dataset.mode === (ui.bookMode || 'list')) return;
-    ui.bookMode = b.dataset.mode;
-    saveUi();
-    flipSpot = true;
-    renderRecipes();
-    flipAgain();
-  });
-  // A card at the side comes to the middle; the one in the middle opens.
-  $('flipDeck').addEventListener('click', (e) => {
-    const c = e.target.closest('.fcard');
-    if (!c) return;
-    if (c.classList.contains('on')) { morph(c, () => showRecipe(c.dataset.recipe), recipeCard); return; }
-    const cards = [...$('flipDeck').querySelectorAll('.fcard')];
-    flipBy(cards.indexOf(c) - cards.findIndex((x) => x.classList.contains('on')));
-  });
-  let flipping = false;
-  $('flipDeck').addEventListener('scroll', () => {
-    if (flipping) return;
-    flipping = true;
-    requestAnimationFrame(() => { flipping = false; flipMark(); });
-  }, { passive: true });
-  $('flipDeck').addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); flipBy(e.key === 'ArrowRight' ? 1 : -1); }
-  });
-  $('recipeFlip').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-flip]');
-    if (b) flipBy(Number(b.dataset.flip));
-  });
-  for (const id of ['bookPages', 'recipeFound']) {
-    $(id).addEventListener('click', (e) => {
-      const b = e.target.closest('[data-recipe]');
-      if (b) morph(b, () => showRecipe(b.dataset.recipe), recipeCard);
-    });
-  }
-  let spying = false;
-  window.addEventListener('scroll', () => {
-    if (spying) return;
-    spying = true;
-    requestAnimationFrame(() => { spying = false; spy(); });
-  }, { passive: true });
-  const thumbs = $('thumbs');
-  thumbs.addEventListener('pointerdown', (e) => {
-    if (e.button > 0) return;
-    e.preventDefault(); // no text selection or focus ring while dragging
-    thumbs.setPointerCapture(e.pointerId);
-    scrubMoved = false;
-    scrubTo(e.clientY);
-  });
-  thumbs.addEventListener('pointermove', (e) => { if (scrub !== null) scrubTo(e.clientY); });
-  thumbs.addEventListener('pointerup', () => endScrub(true));
-  thumbs.addEventListener('pointercancel', () => endScrub(false));
-  thumbs.addEventListener('click', (e) => { // the keyboard; a tap has already jumped on pointerup
-    const b = e.target.closest('button[data-letter]');
-    if (b && e.detail === 0) jumpTo(b.dataset.letter, true);
+  $('recipeList').addEventListener('click', (e) => {
+    const g = e.target.closest('[data-group]');
+    if (g) { openGroup(g.dataset.group); return; }
+    const b = e.target.closest('[data-recipe]');
+    if (b) showRecipe(b.dataset.recipe);
   });
   $('recipeView').addEventListener('click', recipeViewAction);
-  // Enter or Space on a step (not on a timer inside it, which is its own button).
+  // Enter or Space on a step.
   $('recipeView').addEventListener('keydown', (e) => {
     if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('li[data-step]')) return;
     e.preventDefault();
@@ -2255,14 +1335,6 @@
 
   $('v-dough').addEventListener('click', doughAction);
   $('dGf').addEventListener('change', (e) => setDough({ gf: e.target.checked }));
-  $('nDate').addEventListener('change', (e) => {
-    const v = e.target.value;
-    setDough({ night: /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null });
-  });
-  $('nWeek').addEventListener('click', addNightToWeek);
-  $('nShop').addEventListener('click', addNightToShopping);
-  $('topForm').addEventListener('submit', addTopping);
-
   $('toastUndo').addEventListener('click', () => { const f = undoFn; hideToast(); if (f) f(); });
   // Trouble sending: try again. Something refused: show it (trying again would change nothing).
   $('syncPill').addEventListener('click', () => {
@@ -2270,7 +1342,6 @@
     flush();
     poll();
   });
-  wide.addEventListener('change', renderTabs);
 
   /* ---------- Life cycle ---------- */
   let pollTimer = 0;
@@ -2291,13 +1362,8 @@
   window.addEventListener('online', () => { if (notYet()) renderAll(); flush(); poll(); });
   window.addEventListener('offline', () => { setNet('offline'); if (notYet()) renderAll(); });
 
-  // Opened from a link onto a week: the Week view of that week.
-  const linked = linkedWeek();
-  if (linked) {
-    weekOffset = linked.by;
-    ui.tab = 'week';
-    saveUi();
-  }
+  // Links from elsewhere can still carry a week (#week=...): there is no week to open any more.
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
   computeView();
   if (!splitOldDays()) renderAll();
   if (!navigator.onLine) setNet('offline');
@@ -2305,6 +1371,7 @@
   poll();
   if (st.queue.length) scheduleFlush(300);
   startPolling();
+  runTimers(); // a cook kept from before
 
   /* A new version. The service worker serves one version per cache, and a new one waits
    * until a loaded page asks it to take over. The page asks at once, and reloads itself once
@@ -2312,8 +1379,8 @@
    * no recipe being written, read or cooked, no timer running, no sheet open, nothing typed
    * in a field, no Undo on offer. Otherwise it looks again each time the app is put away. */
   const atRest = () => editing === undefined && openRecipe === null && !sheet && $('cook').hidden && !undoFn
-    && ![...timers.values()].some((t) => !t.done)
-    && !['addInput', 'topInput', 'findRecipe'].some((id) => $(id).value.trim())
+    && !cooking
+    && !$('findRecipe').value.trim()
     && !(document.activeElement && document.activeElement.matches('input:not([type="checkbox"]), textarea, select'));
   let newVersion = false; // a new worker has taken over; this page still runs the old files
   let reloading = false;
@@ -2356,13 +1423,14 @@
         reg.update().catch(() => {});
       });
     }).catch(() => {});
-    // On the first visit the page is not yet controlled, so the service worker never saw
-    // the Google Fonts requests. Hand it the URLs the page loaded, to keep them offline.
-    Promise.all([navigator.serviceWorker.ready, document.fonts ? document.fonts.ready : null]).then(([reg]) => {
-      const urls = performance.getEntriesByType('resource').map((e) => e.name)
-        .filter((u) => /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(u));
-      const sw = reg.active || navigator.serviceWorker.controller;
-      if (sw && urls.length) sw.postMessage({ type: 'cache-fonts', urls });
-    }).catch(() => {});
+    // The plates are kept apart from the app's own files (see sw.js). Fetching each one once, when
+    // there is nothing else to do, has them all ready for a kitchen without signal.
+    sw.ready.then(async () => {
+      await new Promise((done) => setTimeout(done, 4000));
+      for (const id of Object.keys(P.PHOTOS)) {
+        if (!navigator.onLine) return;
+        await fetch(P.photoOf(id)).then((r) => r.blob()).catch(() => {});
+      }
+    });
   }
 })();

@@ -1,8 +1,8 @@
 # Kitchen
 
-Paul's week plan (breakfast, lunch and dinner), the recipes, one shopping list and his New York pizza dough. Plan a meal on the phone and it shows on the laptop within about ten seconds. Tick things off in the shop without signal; the ticks sync when you are back online.
+A recipe book: every dish on its plate, cooking one step at a time, and a New York pizza dough calculator. Edit a recipe on the phone and it shows on the laptop within about ten seconds.
 
-**No recipes or plans live in this repo.** The page ships empty and loads everything from the `paul-hub` Worker with the code in the link, so the repo can be public.
+**No recipes live in this repo.** The page ships empty and loads everything from the `paul-hub` Worker with the code in the link, so the repo can be public.
 
 ## The link
 
@@ -16,16 +16,18 @@ The kitchen has its **own** code (`KITCHEN_CODE` in the Worker), not the to-do's
 
 Open the link in Safari, tap Share, then **Add to Home Screen**. It opens full screen with the pizza icon and works offline: the last copy and any changes are kept on the phone.
 
-**One plan:** the plan is Paul's alone since 22 Dec 2026. Meals saved before that in Olivia's plan stay on the Worker but are not shown or counted, and a link ending in `&p=olivia` opens the same plan as any other. Keep your own copy of the link and QR in a `my-link.local.txt` / `.png` next to this README; `*.local.*` files are never committed.
+Keep your own copy of the link and QR in a `my-link.local.txt` / `.png` next to this README; `*.local.*` files are never committed.
 
-## The four tabs
+## The two tabs
 
-* **Week**: Monday to Sunday. Every day shows dinner; breakfast and lunch show only once one is planned. Tap a day, pick the meal, then pick a recipe, write something ("Dinner at friends"), set servings, make it pizza night, or clear it. On mix day a banner says "Mix the dough today".
-* **Recipes**: the cookbook as an index, each letter over a card of its recipes A to Z with their cooking time and a leaf on vegetarian ones. Scroll through it like any list, or tap or drag the A to Z down the right edge to go straight to a letter. Search shows every match on one page. The servings stepper scales the amounts. Plan it puts it on a day, as breakfast, lunch or dinner. The round + adds a recipe by hand, and Edit changes one; ingredients can sit under sections such as "For the marinade", and cups and pieces are among the units; the aisle is guessed from the item's name.
-* **Shopping**: this week's planned recipes, every meal, added up per item and scaled by servings, plus your own items, in supermarket order. Tick, untick all, remove your own items.
-* **Dough**: size, pizzas, thin, regular or thick, gluten free; grams with baker's percentages (tap a percentage to change it). Pick the pizza night and it says when to mix (3 days before, the day before for gluten free), and adds the night to the week and the flour and yeast to shopping.
+* **Recipes**: pictures in groups, one group open: Most cooked, Up to 30 min, Up to an hour, Longer, Start a day ahead, No time written, A to Z. Or type a dish or an ingredient. On a recipe the servings stepper scales the amounts, and Cook goes through it one step at a time with timers. + adds a recipe by hand, Edit changes one.
+* **Dough**: size, pizzas, thin, regular or thick, gluten free; grams with baker's percentages (tap a percentage to change it). Pick the pizza night and it says when to mix.
 
-On the laptop, Week and Shopping sit side by side.
+The week plan and the shopping list went out on 23 December 2026. What was saved in them stays on the Worker, unread.
+
+## Photos
+
+`app/photos/<recipe id>.webp`, with the maker, licence and page in `app/plates.js`. A recipe without a photo gets a plate drawn from its ingredients. The phone keeps the photos in their own cache: when you replace one, raise `PLATES` in `app/sw.js`.
 
 ## Adding recipes with Claude Code
 
@@ -56,20 +58,17 @@ After that, every push to `main` that touches `app/` publishes, and phones pick 
 
 ```powershell
 npm install
-npm test                          # dough maths, pizza night, weeks, amounts, aisles, titles, shopping list
-cd ..\todo\worker; npx wrangler dev --persist-to C:\wdk --env-file <a temp file with dev values>
-npm run serve                     # page on http://localhost:8080/kitchen/?c=<dev code>
-$env:KITCHEN_DEV_CODE='<dev code>'; $env:ADMIN_DEV_TOKEN='<dev token>'
-npm run shots                     # every tab, phone and laptop, into verify-shots/
-npm run sync-check                # two phones: sync within 15 s, offline ticks, offline shell and fonts
+npm test                          # dough maths, pizza night, amounts, titles, times, plates
+npm run walk                      # every screen in Chromium and WebKit with made-up recipes, offline, two phones
+npm run serve                     # the page on http://localhost:8080/kitchen/?c=<dev code>
 npm run icons                     # redraws app/icons/
 ```
 
-On localhost the page talks to `http://localhost:8787` and skips the service worker (add `&sw=1` to test it). Only ever use made up dev values locally.
+For the walk the todo repo has to be next to this one (it uses the real Worker's checks). On localhost the page talks to `http://localhost:8787` and skips the service worker (add `&sw=1` to test it). Only ever use made up dev values locally.
 
 ## Claude Desktop (recipes by chat, on the PC)
 
-`mcp/server.mjs` gives Claude Desktop eight kitchen tools: list, get, save and delete recipes, see the plan for a week, plan or clear a breakfast, lunch or dinner, and add to the shopping list. It uses the kitchen code, like the app, so it can only touch the kitchen.
+`mcp/server.mjs` gives Claude Desktop the kitchen: list, get, save and delete recipes. (Its week and shopping tools still work on the Worker's records, but the app no longer shows them.) It uses the kitchen code, like the app, so it can only touch the kitchen.
 
 Set up once: `cd mcp; npm install`, then add this to Claude Desktop's config (Settings, Developer, Edit Config) and restart Claude Desktop:
 

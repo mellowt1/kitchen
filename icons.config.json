@@ -1,10 +1,33 @@
 {
   "source": "../kit-icons/icons.svg",
   "blocks": [
-    { "file": "app/index.html", "format": "sprite", "ids": {
-      "i-week": "calendar", "i-book": "book", "i-cart": "cart", "i-chev-l": "chev-left", "i-chev-r": "chev-right",
-      "i-close": "close", "i-pizza": "pizza", "i-plus": "plus", "i-minus": "minus", "i-search": "search", "i-list": "list" } },
-    { "file": "app/app.js", "format": "js", "names": ["plus", "minus", "check", "cooked", "pantry", "redo", "edit", "calendar", "user", "clock", "play", "leaf"] }
+    {
+      "file": "app/index.html",
+      "format": "sprite",
+      "ids": {
+        "i-chev-l": "chev-left",
+        "i-chev-r": "chev-right",
+        "i-close": "close",
+        "i-plus": "plus",
+        "i-minus": "minus",
+        "i-search": "search"
+      }
+    },
+    {
+      "file": "app/app.js",
+      "format": "js",
+      "names": [
+        "plus",
+        "minus",
+        "clock",
+        "close",
+        "chev-left"
+      ]
+    }
   ],
-  "scan": ["app/index.html", "app/app.js", "app/logic.js"]
+  "scan": [
+    "app/index.html",
+    "app/app.js",
+    "app/logic.js"
+  ]
 }

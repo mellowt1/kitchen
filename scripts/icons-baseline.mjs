@@ -4,7 +4,7 @@
 //   node scripts/icons-baseline.mjs --update   accept the current look as the baseline
 // Deterministic: fixed clock, mocked data, fonts loaded, animations finished. 390x844 at DPR 3.
 // Kitchen: app/ is served to the page by Playwright itself and the Worker is a mock (made-up code,
-// made-up week), so nothing leaves this machine and no server is needed.
+// made-up recipes), so nothing leaves this machine and no server is needed.
 import { createRequire } from 'node:module';
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -39,7 +39,7 @@ function compare(name, buf) {
 }
 
 // ---- fill in for this app ----
-// A made-up week: Wednesday 7 October 2026, 17:00 in Amsterdam, tonight's dinner has timers.
+// A made-up kitchen on Wednesday 7 October 2026, 17:00 in Amsterdam.
 const NOW = new Date('2026-10-07T17:00:00+02:00');
 const CODE = 'iconsbaseline000'; // made up, for this mock only
 const ORIGIN = 'http://localhost:8099'; // never reached: the route below answers from app/
@@ -106,73 +106,34 @@ async function open(browser) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('page error: ' + e.message));
   await page.goto(`${ORIGIN}/kitchen/?c=${CODE}&api=${encodeURIComponent(API)}`);
-  await page.waitForSelector('#days .day');
-  await page.waitForTimeout(900); // the tickets drop onto the rail
+  await page.waitForSelector('.dish');
+  await page.waitForTimeout(500);
   return page;
 }
 const tab = async (page, name) => { await page.click(`.tab[data-tab="${name}"]`); await page.waitForTimeout(500); };
 const openRecipe = async (page) => {
-  await tab(page, 'recipes');
   await page.locator('[data-recipe="kimchijj"]').first().click();
-  await page.waitForSelector('#recipeView .rcard');
-  await page.waitForTimeout(500);
-  await page.locator('.tmr').first().click(); // a running timer (the clock stands still, so it shows 3:00)
+  await page.waitForSelector('#recipeView .top');
   await page.waitForTimeout(400);
-};
-// Shopping, ticked through: every Got these? line had, every aisle line got.
-const getAll = async (page) => {
-  await tab(page, 'shop');
-  for (let i = 0; i < 120 && !(await page.locator('.alldone').count()); i++) {
-    const have = page.locator('.sline.home:not(.have) [data-have]:not(.on)').first();
-    const stick = page.locator('.stick[aria-checked="false"]').first();
-    const next = page.locator('[data-tgo="1"]:not([disabled])');
-    if (await have.count()) await have.click();
-    else if (await stick.count()) await stick.click();
-    else if (await next.count()) await next.click();
-    await page.waitForTimeout(120);
-  }
-  await page.waitForTimeout(900);
 };
 // Each screen: a name and how to get there from a fresh page.
 const SCREENS = [
-  // The rail: tabs, week arrows, tonight's cooked ring, a plus on each empty day, the cart on the total.
-  { name: 'week', go: async () => {} },
-  // Got these?: the pantry mark, Have and Need on every line (one Have on, one Need on), aisle arrows,
-  // and + open, so the add field's own + shows too.
-  { name: 'shop-home', go: async (page) => {
-    await tab(page, 'shop');
-    await page.locator('.sline.home [data-have]').first().click();
-    await page.locator('.sline.home [data-need]').nth(1).click();
-    await page.click('#addOpen');
-    await page.evaluate(() => document.activeElement && document.activeElement.blur());
-    await page.waitForTimeout(400);
-  } },
-  // Everything got: the big tick and Untick all.
-  { name: 'shop-done', go: async (page) => { await getAll(page); await page.evaluate(() => scrollTo(0, 0)); } },
-  // Everything got, back on the Week: the total ticket's cart and its tick, and the rail above it.
-  { name: 'week-total', go: async (page) => {
-    await getAll(page);
-    await tab(page, 'week');
-    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-    await page.waitForTimeout(400);
-  } },
-  // The recipe from Recipes: back, Plan it, Edit, servings stepper, person, clock, timers, Cook.
+  // The list: search and add.
+  { name: 'book', go: async () => {} },
+  // A recipe: back, the servings stepper.
   { name: 'recipe', go: openRecipe },
-  // Cook: close, the running timer pinned up top, a timer pill in the step.
+  // Cooking: close, back one step, next, and a timer running (the clock stands still, so it shows 3:00).
   { name: 'cook', go: async (page) => {
     await openRecipe(page);
     await page.click('[data-cook]');
-    await page.waitForSelector('#cook:not([hidden]) .cook-page');
+    await page.click('#cookNext');
+    await page.click('[data-start]');
     await page.waitForTimeout(500);
-    await page.locator('#cook .tmr').first().scrollIntoViewIfNeeded();
-    await page.waitForTimeout(700); // the step pages snap
   } },
-  // The book as a list: List / Flip through, +, search, the vegetarian leaf.
-  { name: 'book', go: async (page) => { await tab(page, 'recipes'); } },
-  // Dough: the size and count steppers, and the add-topping button.
+  // Dough: the size and count steppers.
   { name: 'dough', go: async (page) => {
     await tab(page, 'dough');
-    await page.evaluate(() => scrollBy(0, document.getElementById('dSize').getBoundingClientRect().top - 160));
+    await page.evaluate(() => scrollBy(0, document.getElementById('dSize').getBoundingClientRect().top - 420));
     await page.waitForTimeout(400);
   } },
 ];
