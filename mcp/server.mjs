@@ -7,55 +7,19 @@
  *
  * The code is read from a local, gitignored secrets file (KITCHEN_SECRETS, a
  * KEY=value file with a KITCHEN_CODE line). It is never logged and never returned.
+ *
+ * Every new recipe gets a photo: saving one answers with free photos of the dish to choose from
+ * (photos.mjs), and add_photo puts the chosen one on it.
  */
-import { readFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
+import { records, send, newId } from './kitchen.mjs';
+import { findPhotos, addPhoto } from './photos.mjs';
 
-const API = (process.env.KITCHEN_API || 'https://paul-hub.paul-o-a04.workers.dev').replace(/\/$/, '');
 const AISLES = ['produce', 'bread', 'dairy', 'meat', 'vegetarian', 'pasta', 'tins', 'baking', 'spices', 'frozen', 'drinks', 'household', 'other'];
 const WEEKDAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const DAY_MS = 24 * 3600 * 1000;
-
-function kitchenCode() {
-  const file = process.env.KITCHEN_SECRETS;
-  if (!file) throw new Error('KITCHEN_SECRETS is not set in the Claude Desktop config.');
-  const m = readFileSync(file, 'utf8').match(/^KITCHEN_CODE=(.+)$/m);
-  const code = m && m[1].trim();
-  if (!code || !/^[a-z0-9]{16,64}$/.test(code)) throw new Error('No valid KITCHEN_CODE in the secrets file.');
-  return code;
-}
-
-/* ---------- Worker ---------- */
-
-async function call(path, body) {
-  const url = `${API}/api/kitchen/${kitchenCode()}${path}`;
-  const init = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-  const r = await fetch(url, { ...init, signal: AbortSignal.timeout(15000) });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`Kitchen answered ${r.status}${data.error ? ': ' + data.error : ''}`);
-  return data;
-}
-
-async function records() {
-  const { items = [] } = await call('');
-  return items.filter((i) => !i.deletedAt);
-}
-
-async function send(ops) {
-  const out = await call('/ops', { ops });
-  if (out.rejected && out.rejected.length) throw new Error(`Kitchen refused ${out.rejected.length} of ${ops.length} changes. Check the fields against the tool description.`);
-  return out;
-}
-
-const newId = () => {
-  const a = 'abcdefghijklmnopqrstuvwxyz0123456789';
-  let s = '';
-  for (const b of randomBytes(24)) { if (b < 252) s += a[b % 36]; if (s.length === 12) break; }
-  return s;
-};
 
 /* ---------- Dates: Europe/Amsterdam, ISO weeks with Monday first ---------- */
 
@@ -81,7 +45,21 @@ const ok = (text) => ({ content: [{ type: 'text', text }] });
 const fail = (e) => ({ isError: true, content: [{ type: 'text', text: String(e.message || e) }] });
 const safe = (fn) => async (args) => { try { return await fn(args); } catch (e) { return fail(e); } };
 
-const server = new McpServer({ name: 'kitchen', version: '1.0.0' });
+// The photos found, as pictures to look at, with what to do next.
+async function photoChoice(recipe, words) {
+  const again = `Call find_photo with recipeId ${recipe.id} and other words: the dish in English, its local name, or a dish that looks the same (like "beef stew with rice").`;
+  let found;
+  try { found = await findPhotos(words); } catch (e) { return [{ type: 'text', text: `No photo yet: ${e.message}. Try find_photo again in a minute, with recipeId ${recipe.id}.` }]; }
+  if (!found.length) return [{ type: 'text', text: `"${recipe.title}" has no photo yet, and nothing was found for ${words.map((w) => `"${w}"`).join(' or ')}. ${again}` }];
+  return [
+    { type: 'text', text: `"${recipe.title}" needs a photo. Look at these and call add_photo now with recipeId ${recipe.id} and the photo id of the best one; do not ask Paul to choose. It must show this dish or one that looks the same, finished and appetising: sharp, good light, close by, the food in the middle, no people, text or packaging. If none is good enough: ${again}` },
+    ...found.flatMap((p) => [{ type: 'text', text: `${p.id}: ${p.title}` }, { type: 'image', data: p.thumb.toString('base64'), mimeType: 'image/jpeg' }]),
+  ];
+}
+// What to look for: the name, and what its title says between brackets ("Ecuadorian Beef Stew").
+const wordsOf = (title) => { const m = /^(.+?)\s*\((.+)\)\s*$/.exec(title); return m ? [m[1], m[2]] : [title]; };
+
+const server = new McpServer({ name: 'kitchen', version: '1.1.0' });
 
 server.registerTool('list_recipes', {
   title: 'List recipes',
@@ -114,6 +92,7 @@ server.registerTool('save_recipe', {
     'veg must be true only if the whole recipe is vegetarian (no meat or fish; his girlfriend is vegetarian). If meat is optional, keep it out of the ingredients, set veg true and mention the meat option in notes.',
     'aisle is where the item is in a supermarket: ' + AISLES.join(', ') + '.',
     'Where the source splits the ingredients (for the marinade, for the salad), give each ingredient in that part the same group, like "For the marinade", and keep each part together in order.',
+    'A new recipe is only done once it has a photo: the reply shows photos to choose from, so look at them and call add_photo right after.',
     'Never use em dashes or en dashes; use commas, colons or "to".',
   ].join(' '),
   inputSchema: {
@@ -144,7 +123,31 @@ server.registerTool('save_recipe', {
   const out = await send([{ op: 'upsert', type: 'recipe', item }]);
   // The Worker stores the title in Title Case; report it as stored.
   const saved = Array.isArray(out.items) ? out.items.find((x) => x.type === 'recipe' && x.id === id) : null;
-  return ok(`${stored ? 'Replaced' : 'Saved'} "${(saved && saved.title) || a.title}" (id ${id}).`);
+  const title = (saved && saved.title) || a.title;
+  const said = ok(`${stored ? 'Replaced' : 'Saved'} "${title}" (id ${id}).`);
+  if (!stored) said.content.push(...await photoChoice({ id, title }, wordsOf(title)));
+  return said;
+}));
+
+const recipeArg = z.string().regex(/^[a-z0-9]{8,32}$/).describe('The recipe (from list_recipes or save_recipe).');
+
+server.registerTool('find_photo', {
+  title: 'Find a photo of a dish',
+  description: 'Look for free photos (Wikipedia, Wikimedia Commons, Openverse) of a dish, for a recipe without a good photo or when the first search had none. Shows up to 8 to look at; then call add_photo with the best.',
+  inputSchema: { recipeId: recipeArg, words: z.array(z.string().min(2).max(80)).min(1).max(3).optional().describe('What to look for, each on its own: "seco de carne", "Ecuadorian beef stew". Leave out for the title.') },
+}, safe(async ({ recipeId, words }) => {
+  const r = (await records()).find((x) => x.type === 'recipe' && x.id === recipeId);
+  if (!r) return fail(new Error('No recipe with that id.'));
+  return { content: await photoChoice(r, words || wordsOf(r.title)) };
+}));
+
+server.registerTool('add_photo', {
+  title: 'Put a photo on a recipe',
+  description: 'Put one of the photos from save_recipe or find_photo on a recipe, with its maker credited. It replaces a photo found earlier; photos Paul took himself stay and go before it.',
+  inputSchema: { recipeId: recipeArg, photoId: z.string().regex(/^(c\d{1,12}|o[0-9a-f-]{36})$/).describe('The id in front of the photo, like c12345.') },
+}, safe(async ({ recipeId, photoId }) => {
+  const { title, credit } = await addPhoto(recipeId, photoId);
+  return ok(`"${title}" has its photo now (by ${credit.by}, ${credit.lic}). It shows in the app within about 10 seconds.`);
 }));
 
 server.registerTool('delete_recipe', {
@@ -152,9 +155,11 @@ server.registerTool('delete_recipe', {
   description: 'Delete a recipe by id. Only when Paul clearly asks for it.',
   inputSchema: { id: z.string().regex(/^[a-z0-9]{8,32}$/) },
 }, safe(async ({ id }) => {
-  const r = (await records()).find((x) => x.type === 'recipe' && x.id === id);
+  const all = await records();
+  const r = all.find((x) => x.type === 'recipe' && x.id === id);
   if (!r) return fail(new Error('No recipe with that id.'));
-  await send([{ op: 'delete', type: 'recipe', item: { id, updatedAt: Math.max(Date.now(), r.updatedAt + 1) } }]);
+  const photos = all.filter((x) => x.type === 'photo' && x.recipeId === id);
+  await send([r, ...photos].map((x) => ({ op: 'delete', type: x.type, item: { id: x.id, updatedAt: Math.max(Date.now(), x.updatedAt + 1) } })));
   return ok(`Deleted "${r.title}".`);
 }));
 

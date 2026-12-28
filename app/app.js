@@ -449,7 +449,8 @@
     const at = stepAt.has(r.id) ? stepAt.get(r.id) : -1;
     const name = L.shortTitle(r.title);
     const mine = photosOf(r.id);
-    const by = shownPhoto(r.id) ? null : P.PHOTOS[r.id];
+    const shown = shownPhoto(r.id);
+    const by = shown ? shown.credit : P.PHOTOS[r.id];
     const going = begun() && cooking.id === r.id;
     const time = timeText(r);
     const sub = subText(r, r.veg ? 'vegetarian' : '');
@@ -524,7 +525,7 @@
         ops.push(upsertOp('day', { id: d.id, kind: 'text', recipeId: null, text: r.title.slice(0, 200), servings: d.servings || null }));
       }
     }
-    const mine = photosOf(r.id);
+    const mine = allPhotos(r.id);
     for (const p of mine) ops.push(deleteOp('photo', p.id));
     ops.push(deleteOp('recipe', r.id));
     openRecipe = null;
@@ -747,9 +748,13 @@
   function sendLater(ids) { for (const id of ids) toSend.add(id); keepToSend(); }
 
   const photoRec = (id) => db[keyOf('photo', id)];
-  const photosOf = (rid) => Object.values(db).filter((p) => p.type === 'photo' && p.recipeId === rid)
+  // With a credit it is not his: a free photo Claude found for a recipe it added. It stands where the
+  // book photo would, so his own go before it and it is not under When you made it.
+  const allPhotos = (rid) => Object.values(db).filter((p) => p.type === 'photo' && p.recipeId === rid);
+  const newest = (list) => list.filter((p) => p.shown > 0).sort((a, b) => b.shown - a.shown)[0];
+  const photosOf = (rid) => allPhotos(rid).filter((p) => !p.credit)
     .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : (a.id < b.id ? 1 : -1)));
-  const shownPhoto = (rid) => photosOf(rid).filter((p) => p.shown > 0).sort((a, b) => b.shown - a.shown)[0];
+  const shownPhoto = (rid) => newest(photosOf(rid)) || newest(allPhotos(rid));
   const hasPicture = (r) => !!P.wideOf(r.id) || !!shownPhoto(r.id);
   const photoDay = (p) => {
     const d = new Date(p.day + 'T12:00:00');

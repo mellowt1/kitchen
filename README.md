@@ -35,6 +35,8 @@ The week plan and the shopping list went out on 23 December 2026. What was saved
 
 Send Claude Code a recipe or a link and ask it to add it to the kitchen. It cleans it up (amounts, units, aisles, a vegetarian flag, short steps) and posts it to `POST /api/admin/kitchen/recipes` with the admin token. The recipe format and a curl example are in the todo repo's README, under Kitchen. No AI runs inside the app, so it costs nothing.
 
+**Every new recipe gets a photo too.** `node mcp/photo.mjs find "<dish>" "<dish in English>"` saves up to eight free photos to look at (Wikipedia, Wikimedia Commons, Openverse); Claude picks the most appetising one that shows the dish, or one that looks the same, and puts it on with `node mcp/photo.mjs add <recipe id> <photo id>`. `KITCHEN_SECRETS` has to name the secrets file, as in the Claude Desktop config below. In Claude Desktop, saving a recipe shows the photos by itself.
+
 Titles get capitals on the words that need them (Title Case: "Chickpea and Spinach Curry", "Seco de Pollo", "Pasta alla Norma"). The Worker and the page format them anyway, so a title sent in lower case is stored right, and older recipes are fixed the next time a phone opens the kitchen.
 
 ## Backup
@@ -70,7 +72,7 @@ For the walk the todo repo has to be next to this one (it uses the real Worker's
 
 ## Claude Desktop (recipes by chat, on the PC)
 
-`mcp/server.mjs` gives Claude Desktop the kitchen: list, get, save and delete recipes. (Its week and shopping tools still work on the Worker's records, but the app no longer shows them.) It uses the kitchen code, like the app, so it can only touch the kitchen.
+`mcp/server.mjs` gives Claude Desktop the kitchen: list, get, save and delete recipes, and find and add a photo. (Its week and shopping tools still work on the Worker's records, but the app no longer shows them.) It uses the kitchen code, like the app, so it can only touch the kitchen.
 
 Set up once: `cd mcp; npm install`, then add this to Claude Desktop's config (Settings, Developer, Edit Config) and restart Claude Desktop:
 
