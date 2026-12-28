@@ -1,10 +1,10 @@
-/* The plates: every dish photographed on a plate. While you cook, its photo comes in piece by
- * piece, one piece per ingredient, sized by weight. A recipe without a photo gets a plate drawn
- * from its ingredients. One table and pure functions (the last ones return markup), no DOM.
+/* The pictures: every dish on its plate, and wide for the cards on Home. A recipe without a photo
+ * gets a plate drawn from its ingredients, one piece each, sized by weight. One table and pure
+ * functions (the last ones return markup), no DOM.
  *
- *   PHOTOS   recipe id -> who took the picture, its licence and its page (the file is photos/<id>.webp)
- *   reveal   the pieces of a plate (centre 80,80, radius 80)
- *   usedAt   at which step each ingredient goes in; -1 when no step names it
+ *   PHOTOS   recipe id -> who took the picture, its licence and its page
+ *            (photos/<id>.webp is the plate, photos/wide/<id>.webp the card)
+ *   reveal   the pieces of a drawn plate (centre 80,80, radius 80)
  */
 (function (root) {
   'use strict';
@@ -216,19 +216,9 @@
     return p;
   }
 
-  const PLAIN = /^(fresh|raw|dried|ground|white|red|green|small|large|medium|floury|japanese)$/;
-  function usedAt(r) {
-    return r.ingredients.map((g) => {
-      const roots = g.item.toLowerCase().split(/[,(]| or /)[0].trim().split(/\s+/)
-        .filter((x) => x.length > 2 && !PLAIN.test(x))
-        .map((x) => x.replace(/(oes|es|s)$/, (m) => (m === 'oes' ? 'o' : '')));
-      return r.steps.findIndex((s) => roots.some((x) => new RegExp('\\b' + x.replace(/[^\p{L}\p{N}]/gu, '.')).test(s.toLowerCase())));
-    });
-  }
-
   /* ---------- As markup ---------- */
   const photoOf = (id) => (PHOTOS[id] ? `photos/${id}.webp` : '');
-  const imageOf = (src, more) => `<image href="${src}" width="160" height="160" preserveAspectRatio="xMidYMid slice"${more}/>`;
+  const wideOf = (id) => (PHOTOS[id] && id !== 'pizza' ? `photos/wide/${id}.webp` : '');
 
   // A dish on its plate: the photo, or the plate drawn from its ingredients when there is none.
   function plateHtml(r) {
@@ -238,20 +228,16 @@
       : `<svg viewBox="0 0 160 160" aria-hidden="true"><circle cx="80" cy="80" r="80" class="well"/>${reveal(r).map((x) => `<path d="${x.d}" style="fill:var(--f-${x.color})"/>`).join('')}</svg>`) + '</span>';
   }
 
-  // The plate while cooking. Each piece says at which step it comes in (data-at, from 1); what no
-  // step names comes with the last one, and so does the whole photo, which closes the gaps.
-  function cookPlateHtml(r) {
-    const src = photoOf(r.id);
-    const used = usedAt(r);
-    const last = r.steps.length;
-    const pieces = reveal(r).map((x) => {
-      const at = used[x.i] < 0 ? last : used[x.i] + 1;
-      return `<clipPath id="cut${x.i}"><path d="${x.d}"/></clipPath><path d="${x.d}" class="slot"/><path d="${x.d}" class="halo" data-at="${at}"/>`
-        + `<g class="piece" data-at="${at}">${src ? imageOf(src, ` clip-path="url(#cut${x.i})"`) : `<path d="${x.d}" style="fill:var(--f-${x.color})"/>`}</g>`;
-    });
-    return `<span class="plate"><svg viewBox="0 0 160 160" aria-hidden="true">${pieces.join('')}${src ? imageOf(src, ` class="piece" data-at="${last}"`) : ''}</svg></span>`;
+  // The same dish as a wide picture; without a photo its drawn plate, in the middle.
+  function wideHtml(r) {
+    const src = wideOf(r.id);
+    return '<span class="wide">' + (src ? `<img src="${src}" alt="" loading="lazy" decoding="async" draggable="false">` : plateHtml(r)) + '</span>';
   }
 
-  const api = { PHOTOS, colorOf, gramsOf, reveal, usedAt, photoOf, plateHtml, cookPlateHtml };
+  // The plate that stands for a craving; any dish of it with a photo when this one is gone.
+  const FACE = { Korean: 'jbladty502ky', Ecuadorian: 'uu4g1xkc9spb', Chicken: 'l77hdz0ej9eb', Beef: 'fz8uhazmzp9m', 'Rice bowl': 'qaovom4hqf6d', Soup: 'kke4y5rsvs9s', Pasta: 'y3fwddh9k0hf', Breakfast: 'x3cek6m2svne' };
+  const faceOf = (name, list) => list.find((r) => r.id === FACE[name]) || list.find((r) => PHOTOS[r.id]) || list[0];
+
+  const api = { PHOTOS, colorOf, gramsOf, reveal, photoOf, wideOf, plateHtml, wideHtml, faceOf };
   root.KitchenPlates = api;
 })(self);

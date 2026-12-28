@@ -14,17 +14,18 @@ const FILES = [
   './app.js',
   './logic.js',
   './plates.js',
-  './fonts/familjen-grotesk.woff2',
+  './fonts/hanken-grotesk.woff2',
+  './fonts/source-serif-4.woff2',
   './manifest.webmanifest',
   './icons/icon-180.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-512-maskable.png',
 ];
-// The photos (2 MB) do not change with a version, so they are kept once instead of again with
+// The photos (6 MB) do not change with a version, so they are kept once instead of again with
 // every publish. A changed photo needs a new name here.
-const PLATES = 'kitchen_plates-1';
-const PHOTO = /\/photos\/[a-z0-9]+\.webp$/;
+const PLATES = 'kitchen_plates-2';
+const PHOTO = /\/photos\/(wide\/)?[a-z0-9]+\.webp$/;
 
 self.addEventListener('install', (e) => {
   // Every file is fetched with the cache name as a query, so neither the browser's cache nor

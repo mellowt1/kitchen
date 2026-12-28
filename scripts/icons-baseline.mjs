@@ -106,11 +106,11 @@ async function open(browser) {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('page error: ' + e.message));
   await page.goto(`${ORIGIN}/kitchen/?c=${CODE}&api=${encodeURIComponent(API)}`);
-  await page.waitForSelector('.dish');
+  await page.waitForSelector('#recipeList .card');
   await page.waitForTimeout(500);
   return page;
 }
-const tab = async (page, name) => { await page.click(`.tab[data-tab="${name}"]`); await page.waitForTimeout(500); };
+const tab = async (page, name) => { await page.click(`.nav [data-tab="${name}"]`); await page.waitForTimeout(500); };
 const openRecipe = async (page) => {
   await page.locator('[data-recipe="kimchijj"]').first().click();
   await page.waitForSelector('#recipeView .top');
@@ -118,15 +118,14 @@ const openRecipe = async (page) => {
 };
 // Each screen: a name and how to get there from a fresh page.
 const SCREENS = [
-  // The list: search and add.
+  // Home: the bar with home, search and add.
   { name: 'book', go: async () => {} },
-  // A recipe: back, the servings stepper.
+  // A recipe: back, edit, the time, the servings stepper.
   { name: 'recipe', go: openRecipe },
-  // Cooking: close, back one step, next, and a timer running (the clock stands still, so it shows 3:00).
+  // Cooking: close, ingredients, back one step, and a timer running (the clock stands still, so it shows 3:00).
   { name: 'cook', go: async (page) => {
     await openRecipe(page);
     await page.click('[data-cook]');
-    await page.click('#cookNext');
     await page.click('[data-start]');
     await page.waitForTimeout(500);
   } },

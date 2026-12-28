@@ -1,6 +1,6 @@
 # Kitchen
 
-A recipe book: every dish on its plate, cooking one step at a time, and a New York pizza dough calculator. Edit a recipe on the phone and it shows on the laptop within about ten seconds.
+A recipe book: choose by what you are craving, cook one step at a time, and a New York pizza dough calculator. Edit a recipe on the phone and it shows on the laptop within about ten seconds.
 
 **No recipes live in this repo.** The page ships empty and loads everything from the `paul-hub` Worker with the code in the link, so the repo can be public.
 
@@ -18,16 +18,18 @@ Open the link in Safari, tap Share, then **Add to Home Screen**. It opens full s
 
 Keep your own copy of the link and QR in a `my-link.local.txt` / `.png` next to this README; `*.local.*` files are never committed.
 
-## The two tabs
+## What is in it
 
-* **Recipes**: pictures in groups, one group open: Most cooked, Up to 30 min, Up to an hour, Longer, Start a day ahead, Vegetarian, No time written, A to Z. Or type a dish or ingredients (small typos are fine). On a recipe the servings stepper scales the amounts, and Cook goes through it one step at a time with timers. + adds a recipe by hand, Edit changes one.
+* **Home**: tap a craving (Korean, Ecuadorian, chicken, beef, rice bowl, soup, pasta, breakfast), a time or Vegetarian; under it what is cooked most and six others, new ones every day.
+* **Search**: every recipe from A to Z, or type a dish or ingredients (small typos are fine).
+* **A recipe**: the servings stepper scales the amounts, and Cook goes through it one step at a time with timers. + adds a recipe by hand, the pencil changes one.
 * **Dough**: size, pizzas, thin, regular or thick, gluten free; grams with baker's percentages (tap a percentage to change it). Pick the pizza night and it says when to mix.
 
 The week plan and the shopping list went out on 23 December 2026. What was saved in them stays on the Worker, unread.
 
 ## Photos
 
-`app/photos/<recipe id>.webp`, with the maker, licence and page in `app/plates.js`. A recipe without a photo gets a plate drawn from its ingredients. The phone keeps the photos in their own cache: when you replace one, raise `PLATES` in `app/sw.js`.
+`app/photos/<recipe id>.webp` (the plate) and `app/photos/wide/<recipe id>.webp` (the card), with the maker, licence and page in `app/plates.js`. A recipe without a photo gets a plate drawn from its ingredients. The phone keeps the photos in their own cache: when you replace one, raise `PLATES` in `app/sw.js`.
 
 ## Adding recipes with Claude Code
 

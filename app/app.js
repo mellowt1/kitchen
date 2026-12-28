@@ -1,5 +1,5 @@
-/* Kitchen. A recipe book: every dish on its plate, cooking one step at a time, and pizza dough.
- * Vanilla, no build step. The maths lives in logic.js, the plates in plates.js.
+/* Kitchen. A recipe book: choose by what you crave, cook one step at a time, and pizza dough.
+ * Vanilla, no build step. The maths lives in logic.js, the pictures in plates.js.
  *
  * Data flow (the same as the to-do app)
  *   Every record (a recipe, a dinner cooked, a tick, the dough settings) lives in
@@ -65,7 +65,7 @@
   const KEY = 'kitchen.v1.' + code;
   const ui = Object.assign({ tab: 'recipes' }, store.get('kitchen.ui') || {});
   if (ui.tab !== 'dough') ui.tab = 'recipes'; // the Week and Shopping tabs are gone
-  for (const k of ['vegOnly', 'who', 'bookMode', 'flipAt', 'topKind']) delete ui[k]; // choices from older versions
+  for (const k of ['vegOnly', 'who', 'bookMode', 'flipAt', 'topKind', 'group']) delete ui[k]; // choices from older versions
   const saveUi = () => store.set('kitchen.ui', ui);
   const WHO = L.PEOPLE[0]; // whose dinners these are: a day record carries the name
   const askedWho = params.get('p');
@@ -80,7 +80,8 @@
    *
    * ADAPT per app: APP, the storage KEY's prefix, hub() (the hub base URL the app already uses),
    * code() (the code the app already has, or '' when it has none), who() ('' except Kitchen).
-   * Kitchen: counted in setTab (recipes, dough), recipeScreen (panel:recipe, panel:recipe-form),
+   * Kitchen: counted in setTab (recipes, dough), recipeScreen (panel:recipe, panel:recipe-form, search),
+   * pickCraving (craving:<name>),
    * openSheet (sheet:refused) and openCook (cook). */
   const Views = (() => {
     const APP = 'kitchen';                     // todo | morning | lift | kitchen | feeling | door
@@ -189,31 +190,35 @@
   /* ---------- Rendering helpers ---------- */
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const plateHtml = P.plateHtml;
-  // A dish name beside its plate, as large as its length and its longest word allow.
-  function fit(t) {
-    const w = Math.max(...t.split(/\s+/).map((x) => x.length));
-    const top = t.length > 24 ? 1.6 : t.length > 15 ? 1.9 : 2.4;
-    return `font-size:min(${top}rem, ${(19 / w).toFixed(2)}rem, calc((50vw - 30px) / ${(w * 0.56).toFixed(2)}))`;
-  }
   // 'Up to' times: 50 min, 1 h 30 min.
   const long = (m) => (m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''));
+  const START_BEFORE = 'start the day before';
+  // How long it really takes, waiting included; '' when no time is written.
   function timeText(r) {
     const t = L.needs(r);
-    return t ? long(t.min) + (t.ahead ? ', start the day before' : '') : r.time || '';
+    return t ? long(t.min) : r.time || '';
+  }
+  // The line under a name: what it is, and whether tonight is too late.
+  function subText(r, more) {
+    const t = L.needs(r);
+    const s = [L.subTitle(r.title), t && t.ahead ? START_BEFORE : '', more].filter(Boolean).join(', ');
+    return s.charAt(0).toUpperCase() + s.slice(1);
   }
 
   /* ---------- Tabs ---------- */
   function renderTabs() {
     for (const t of ['recipes', 'dough']) $('v-' + t).classList.toggle('on', ui.tab === t);
-    for (const b of document.querySelectorAll('.tab')) {
+    for (const b of document.querySelectorAll('.nav [data-tab]')) {
       if (b.dataset.tab === ui.tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     }
+    // What stands at the foot of the screen (app.css): the bar on Home and Dough, Cook on a recipe.
+    $('app').dataset.screen = ui.tab === 'dough' ? 'dough' : screen;
   }
 
-  // The tab you are on, tapped again, goes back to its start.
+  // Home, tapped on Home, goes back to its start.
   function setTab(t) {
     if (ui.tab === t) {
-      if (t === 'recipes' && openRecipe !== null && editing === undefined) { openRecipe = null; recipeScreen('home'); }
+      if (t === 'recipes' && filtered()) { clearPicks(); renderRecipes(); }
       window.scrollTo(0, 0);
       return;
     }
@@ -234,7 +239,8 @@
       'clock': '<circle cx="12" cy="12" r="8.25"/><path d="M12 7.5V12l3 2"/>',
       'close': '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
       'chev-left': '<path d="M15 5.5L8.5 12l6.5 6.5"/>',
-      'check': '<path d="M5 11.5l4.5 4.5L19 6.5"/>',
+      'edit': '<path d="M15 5l4 4L9.5 18.5H5.5v-4zM13 7l4 4"/>',
+      'play': '<path d="M8.5 5.5v13l10.5-6.5z" fill="currentColor"/>',
     // kit:end
   };
   const kitSvg = (name, size, cls = 'ico') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${KIT[name]}</svg>`;
@@ -286,91 +292,121 @@
   let confirmDelete = false;
   let editing = undefined; // undefined: no form; null: a new recipe; id: editing that one
 
-  // Leaving the list keeps its place, so Back comes to the same spot.
-  let listY = 0;
-  let shownAt = ''; // for Views: 'view:<recipe id>', 'form' or 'home', as last shown
+  // Home and the search keep their place, so Back comes to the same spot.
+  const placeOf = { home: 0, search: 0 };
+  let screen = 'home'; // home, search, view or form
+  let from = 'home'; // where a recipe was opened: home or search
+  let shownAt = ''; // for Views: 'view:<recipe id>', 'form', 'search' or 'home', as last shown
   function recipeScreen(which) {
     // Views: a recipe opened from the list, or the form; not the way back from the form.
     const at = which === 'view' ? 'view:' + openRecipe : which;
-    if (at !== shownAt && which !== 'home' && !(which === 'view' && shownAt === 'form')) Views.view(which === 'view' ? 'panel:recipe' : 'panel:recipe-form');
+    if (at !== shownAt && which !== 'home' && !(which === 'view' && shownAt === 'form')) Views.view(which === 'view' ? 'panel:recipe' : which === 'search' ? 'search' : 'panel:recipe-form');
     shownAt = at;
-    if (!$('recipesHome').hidden && which !== 'home') listY = window.scrollY;
+    if (screen in placeOf && which !== screen) placeOf[screen] = window.scrollY;
+    if (which in placeOf) from = which;
+    screen = which;
     $('recipesHome').hidden = which !== 'home';
+    $('recipeSearch').hidden = which !== 'search';
     $('recipeView').hidden = which !== 'view';
     $('recipeForm').hidden = which !== 'form';
-    window.scrollTo(0, which === 'home' ? listY : 0);
+    renderTabs();
+    window.scrollTo(0, placeOf[which] || 0);
   }
 
-  /* The list: strips, each a group of dishes, one of them open. Searching (a dish or an
-   * ingredient) shows every match instead. */
-  function groupsOf(all) {
-    const time = (r) => { const t = L.needs(r); return !t ? -1 : t.ahead ? Infinity : t.min; };
-    const where = (f) => all.filter((r) => f(time(r)));
-    return [
-      ['Most cooked', mostCooked(6)],
-      ['Up to 30 min', where((m) => m >= 0 && m <= 30)],
-      ['Up to an hour', where((m) => m > 30 && m <= 60)],
-      ['Longer', where((m) => m > 60 && m < Infinity)],
-      ['Start a day ahead', where((m) => m === Infinity)],
-      ['Vegetarian', all.filter((r) => r.veg)],
-      ['No time written', where((m) => m < 0)],
-      ['A to Z', all],
-    ].filter(([, list]) => list.length);
+  /* Home: what you are craving, how long you have, and the dishes as big pictures. With nothing
+   * picked it shows what is cooked most and a few others, new ones every day. */
+  const picks = { craving: '', max: 0, veg: false }; // for this visit only
+  const filtered = () => !!(picks.craving || picks.max || picks.veg);
+  const clearPicks = () => Object.assign(picks, { craving: '', max: 0, veg: false });
+  const inTime = (r) => { const t = L.needs(r); return !!t && !t.ahead && t.min <= picks.max; };
+  // A dish first, then what goes with one; cooked most, then the ones with a photo.
+  function inOrder(list) {
+    const often = mostCooked(1000);
+    const place = (r) => { const i = often.indexOf(r); return (L.isMeal(r) ? 0 : 10000) + (i >= 0 ? i : P.wideOf(r.id) ? 2000 : 3000); };
+    return list.map((r) => [place(r), r]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   }
-  const dishHtml = (r) => `<button type="button" class="dish" data-recipe="${r.id}">${plateHtml(r)}<span>${esc(L.shortTitle(r.title))}</span></button>`;
-  const stripHtml = (r) => {
-    const t = L.needs(r);
-    return `<li><button type="button" class="strip" data-recipe="${r.id}"><span class="strip-name">${esc(L.shortTitle(r.title))}</span>`
-      + `<span class="strip-sub">${t ? (t.ahead ? 'a day ahead' : long(t.min)) : ''}</span><span class="slice">${plateHtml(r)}</span></button></li>`;
-  };
-  function groupHtml([name, list], open) {
-    return open
-      ? `<li class="group" data-open data-g="${name}"><h2 tabindex="-1">${name}</h2><div class="grid">${list.map(dishHtml).join('')}</div></li>`
-      : `<li data-g="${name}"><button type="button" class="strip" data-group="${name}" aria-expanded="false"><span class="strip-name">${name}</span><span class="peek">${list.slice(0, 3).map(plateHtml).join('')}</span></button></li>`;
+  // The same six all day, others tomorrow; spread over the alphabet, so names alike are not together.
+  function somethingElse(all, not) {
+    const day = Math.floor(Date.parse(today()) / 864e5);
+    const pool = all.filter((r) => !not.includes(r) && L.isMeal(r) && P.wideOf(r.id));
+    const n = Math.min(6, pool.length);
+    const far = Math.floor(pool.length / n);
+    return Array.from({ length: n }, (_, i) => pool[(day + i * far) % pool.length]);
   }
-  // Sync redraws every few seconds: the list is left alone when nothing on it changed.
-  let drawnList = '';
-  function drawList(html) {
-    if (drawnList === html) return;
-    drawnList = html;
-    $('recipeList').innerHTML = html;
+  const nameHtml = (r) => `<span class="name">${esc(L.shortTitle(r.title))}</span>`;
+  function cardHtml(r) {
+    const sub = subText(r);
+    return `<li><button type="button" class="card" data-recipe="${r.id}">${P.wideHtml(r)}<span class="card-top">${nameHtml(r)}<span class="min">${esc(timeText(r))}</span></span>${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</button></li>`;
+  }
+  const smallHtml = (r) => `<li><button type="button" class="small" data-recipe="${r.id}">${P.wideHtml(r)}${nameHtml(r)}<span class="sub">${esc(timeText(r))}</span></button></li>`;
+  const rowHtml = (r) => `<li><button type="button" class="row" data-recipe="${r.id}">${P.wideHtml(r)}<span class="row-text">${nameHtml(r)}<span class="sub">${esc([timeText(r), subText(r)].filter(Boolean).join(', '))}</span></span></button></li>`;
+  // Sync redraws every few seconds: a part of the page is left alone when nothing on it changed,
+  // so a row swiped sideways stays where it is.
+  const drawn = {};
+  function draw(id, html) {
+    if (drawn[id] === html) return false;
+    drawn[id] = html;
+    $(id).innerHTML = html;
+    return true;
+  }
+  function renderHome(all) {
+    if (!all.length) {
+      draw('cravings', '');
+      $('chips').hidden = true;
+      draw('recipeList', `<p class="none">${notYet() ? esc(waitNote()) : 'No recipes yet. Tap + to add one.'}</p>`);
+      return;
+    }
+    $('chips').hidden = false;
+    const groups = L.CRAVINGS.map((name) => [name, all.filter((r) => L.cravingsOf(r).includes(name))]).filter(([, list]) => list.length);
+    if (picks.craving && !groups.some(([name]) => name === picks.craving)) picks.craving = '';
+    draw('cravings', groups.map(([name, list]) => `<button type="button" class="craving" data-craving="${name}">${P.plateHtml(P.faceOf(name, list))}<span>${name}</span></button>`).join(''));
+    for (const b of document.querySelectorAll('[data-craving]')) b.setAttribute('aria-pressed', String(b.dataset.craving === picks.craving));
+    for (const b of document.querySelectorAll('[data-max]')) b.setAttribute('aria-pressed', String(Number(b.dataset.max) === picks.max));
+    document.querySelector('[data-veg]').setAttribute('aria-pressed', String(picks.veg));
+    if (filtered()) {
+      let list = picks.craving ? groups.find(([name]) => name === picks.craving)[1] : all;
+      if (picks.max) list = list.filter(inTime);
+      if (picks.veg) list = list.filter((r) => r.veg);
+      draw('recipeList', `<div class="head-row"><h2>${picks.craving || 'Dishes'} · ${list.length}</h2><button type="button" class="clear" data-clear>Clear</button></div>`
+        + (list.length ? `<ul class="cards">${inOrder(list).map(cardHtml).join('')}</ul>` : '<p class="none">Nothing in your book fits all of that.</p>'));
+      return;
+    }
+    const most = mostCooked(1000).filter(L.isMeal).slice(0, 4);
+    const other = somethingElse(all, most);
+    draw('recipeList', (most.length ? `<h2>You cook these most</h2><ul class="cards">${most.map(cardHtml).join('')}</ul>` : '')
+      + (other.length ? `<h2>${most.length ? 'Something else' : 'Today'}</h2><ul class="smalls">${other.map(smallHtml).join('')}</ul>` : '')
+      + `<button type="button" class="btn btn-soft all" data-all>All ${plural(all.length, 'recipe', 'recipes')}</button>`);
+  }
+  // Every recipe from A to Z; typing narrows it to a dish or an ingredient.
+  function renderSearch(all) {
+    const q = $('findRecipe').value.toLowerCase().trim();
+    const { list, close } = q ? L.findRecipes(q, all) : { list: all, close: false };
+    draw('foundList', (q && (close || !list.length) ? `<p class="none">No recipe with “${esc(q)}”.${list.length ? ' Closest:' : ''}</p>` : '')
+      + (list.length ? `<ul class="rows">${list.map(rowHtml).join('')}</ul>` : ''));
   }
   function renderRecipes() {
     const all = recipes();
-    const q = $('findRecipe').value.toLowerCase().trim();
-    if (!all.length) {
-      drawList(`<p class="none">${notYet() ? esc(waitNote()) : 'No recipes yet. Tap + to add one.'}</p>`);
-    } else if (q) {
-      const { list, close } = L.findRecipes(q, all);
-      drawList((close || !list.length ? `<p class="none">No recipe with “${esc(q)}”.${list.length ? ' Closest:' : ''}</p>` : '') + (list.length ? `<ul class="strips">${list.map(stripHtml).join('')}</ul>` : ''));
-    } else {
-      const groups = groupsOf(all);
-      const at = groups.some(([n]) => n === ui.group) ? ui.group : groups[0][0];
-      drawList(`<ul class="strips moves">${groups.map((g) => groupHtml(g, g[0] === at)).join('')}</ul>`);
-    }
+    renderHome(all);
+    renderSearch(all);
     if (openRecipe !== null) {
       const r = recipe(openRecipe);
-      if (!r) { openRecipe = null; if (editing === undefined) recipeScreen('home'); return; }
+      if (!r) { openRecipe = null; if (editing === undefined) recipeScreen(from); return; }
       renderRecipeView(r);
     }
   }
-  // Opening a group: the strips slide to their new place instead of jumping.
-  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-  function openGroup(name) {
-    const was = new Map([...document.querySelectorAll('.moves > li')].map((li) => [li.dataset.g, li.getBoundingClientRect().top]));
-    ui.group = name;
-    saveUi();
+  // A new pick fades in from the top of the list.
+  function picked() {
+    const y = window.scrollY;
     renderRecipes();
-    const now = [...document.querySelectorAll('.moves > li')];
-    const open = now.find((li) => li.dataset.g === name);
-    if (!open) return;
-    if (open.getBoundingClientRect().top < 0) window.scrollBy(0, open.getBoundingClientRect().top);
-    open.querySelector('h2').focus({ preventScroll: true });
-    if (calm() || !Element.prototype.animate) return;
-    for (const li of now) {
-      const by = was.get(li.dataset.g) - li.getBoundingClientRect().top;
-      if (by) li.animate([{ transform: `translateY(${by}px)` }, { transform: 'none' }], { duration: kitMs('--slow', 280), easing: kitEase() });
-    }
+    $('recipeList').classList.remove('fresh');
+    void $('recipeList').offsetWidth;
+    $('recipeList').classList.add('fresh');
+    window.scrollTo(0, Math.min(y, $('recipeList').offsetTop));
+  }
+  function pickCraving(name) {
+    picks.craving = picks.craving === name ? '' : name;
+    if (picks.craving) Views.view('craving:' + name.toLowerCase().replace(/ /g, '-'));
+    picked();
   }
 
   /* ---------- One recipe ---------- */
@@ -389,7 +425,8 @@
     return L.ingredientGroups(r.ingredients).map((sec) => (sec.group ? `<h3>${esc(sec.group)}</h3>` : '')
       + '<ul class="ings">' + sec.items.map((g) => {
         const k = r.ingredients.indexOf(g);
-        return `<li><button type="button" data-ing="${k}" aria-pressed="${out.has(k)}"><i class="box">${kitSvg('check', 20)}</i><span>${esc(g.item)}</span><b>${esc(L.amountText(L.scale(g.qty, factor), g.unit))}</b></button></li>`;
+        const [what, ...how] = g.item.split(','); // "onion, thinly sliced"
+        return `<li><button type="button" data-ing="${k}" aria-pressed="${out.has(k)}"><b>${esc(L.amountText(L.scale(g.qty, factor), g.unit))}</b><span>${esc(what)}${how.length ? `<i>,${esc(how.join(','))}</i>` : ''}</span></button></li>`;
       }).join('') + '</ul>').join('');
   }
   function tapIngredient(r, b) {
@@ -410,16 +447,16 @@
     const at = stepAt.has(r.id) ? stepAt.get(r.id) : -1;
     const name = L.shortTitle(r.title);
     const by = P.PHOTOS[r.id];
-    const going = cooking && cooking.id === r.id && cooking.step > 0;
-    const html = '<header class="top">'
-      + `<span class="big">${plateHtml(r)}</span>`
-      + `<div class="top-bar"><button type="button" class="back" data-back>${kitSvg('chev-left', 24)}Recipes</button></div><span class="push"></span>`
-      + `<div class="half"><h1 style="${fit(name)}">${esc(name)}</h1><p class="when">${esc([timeText(r), r.veg ? 'vegetarian' : ''].filter(Boolean).join(', '))}</p></div>`
-      + `<div class="acts">${r.steps.length ? `<button type="button" class="btn" data-cook>${going ? 'Continue' : 'Cook'}</button>` : ''}<button type="button" class="btn btn-soft" data-edit>Edit</button></div></header>`
+    const going = begun() && cooking.id === r.id;
+    const time = timeText(r);
+    const sub = subText(r, r.veg ? 'vegetarian' : '');
+    const html = `<div class="top-bar"><button type="button" class="round" data-back aria-label="Back">${kitSvg('chev-left', 24)}</button><button type="button" class="round" data-edit aria-label="Edit recipe">${kitSvg('edit', 22)}</button></div>`
+      + `<header class="top"><span class="big">${plateHtml(r)}</span><h1>${esc(name)}</h1>${sub ? `<p class="when">${esc(sub)}</p>` : ''}`
+      + `<div class="facts"><span class="time">${time ? kitSvg('clock', 22) + esc(time) : ''}</span>${stepperHtml(n, ['serving', 'servings'], 'data-rsrv')}</div></header>`
       + '<div class="two">'
-      + (r.ingredients.length ? `<section class="part"><div class="part-head"><h2>Ingredients</h2>${stepperHtml(n, ['serving', 'servings'], 'data-rsrv')}</div>${n === r.servings ? '' : `<p class="scaled">Written for ${r.servings}. <button type="button" class="link" data-rback>Back to ${r.servings}</button></p>`}${ingsHtml(r, factor)}</section>` : '')
+      + (r.ingredients.length ? `<section class="part"><h2 class="sr">Ingredients</h2>${n === r.servings ? '' : `<p class="scaled">Written for ${r.servings}. <button type="button" class="link" data-rback>Back to ${r.servings}</button></p>`}${ingsHtml(r, factor)}</section>` : '')
       // A step is pressed like a button (tap, Enter or Space); the one you are on is the current step.
-      + (r.steps.length ? `<section class="part"><div class="part-head"><h2>Steps</h2></div><ol class="steps">${r.steps.map((s, i) => `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}" role="button" tabindex="0"${i === at ? ' aria-current="step"' : ''}><span class="n">${i + 1}</span><span>${partsHtml(r, i, factor)}</span></li>`).join('')}</ol></section>` : '')
+      + (r.steps.length ? `<section class="part"><h2 class="sr">Steps</h2><ol class="steps">${r.steps.map((s, i) => `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}" role="button" tabindex="0"${i === at ? ' aria-current="step"' : ''}><span class="n">${i + 1}</span><span>${partsHtml(r, i, factor)}</span></li>`).join('')}</ol></section>` : '')
       + '</div>'
       + (r.notes ? `<section class="part"><div class="part-head"><h2>Notes</h2></div><p class="notes">${esc(r.notes)}</p></section>` : '')
       + '<footer class="foot">'
@@ -427,7 +464,8 @@
       + (confirmDelete
         ? `<div class="confirm" role="alert"><span>Delete ${esc(name)}?</span><div class="actions"><button type="button" class="btn" data-delyes>Delete</button><button type="button" class="btn btn-line" data-delno>Keep it</button></div></div>`
         : '<button type="button" class="link" data-del>Delete this recipe</button>')
-      + '</footer>';
+      + '</footer>'
+      + (r.steps.length ? `<div class="foot-bar"><button type="button" class="btn" data-cook>${going ? 'Continue' : 'Cook'}</button></div>` : '');
     if ($('recipeView').dataset.drawn === html) return;
     $('recipeView').innerHTML = html;
     $('recipeView').dataset.drawn = html;
@@ -445,7 +483,7 @@
     const r = recipe(openRecipe);
     if (!r) return;
     const on = (sel) => e.target.closest(sel);
-    if (on('[data-back]')) { openRecipe = null; recipeScreen('home'); return; }
+    if (on('[data-back]')) { openRecipe = null; recipeScreen(from); return; }
     const s = on('[data-rsrv]');
     if (s) { setServings(r, servingsOf(r) + Number(s.dataset.rsrv)); renderRecipeView(r); refocus(`[data-rsrv="${s.dataset.rsrv}"]`); return; }
     if (on('[data-rback]')) { setServings(r, r.servings); renderRecipeView(r); refocus('[data-rsrv="1"]'); return; }
@@ -485,18 +523,19 @@
     confirmDelete = false;
     if (cooking && cooking.id === r.id) setCooking(null);
     enqueue(ops);
-    recipeScreen('home');
+    recipeScreen(from);
     // Undo puts the recipe and its days back with fresh stamps, which beat the delete on the Worker.
     toast(`Deleted ${L.shortTitle(r.title)}.`, () => enqueue([upsertOp('recipe', r), ...prevDays.map((d) => upsertOp('day', d))]));
   }
 
-  /* ---------- Cook: one step at a time, the photo coming in piece by piece ---------- */
+  /* ---------- Cook: the step you are on is dark and large, the ones around it wait in grey ---------- */
   /* A cook in progress is kept on the phone, so closing it, or iOS closing the app, loses
-   * neither the step nor the timers. step 0 is Get ready (the ingredients); 1 is the first step.
+   * neither the step nor the timers. Steps count from 1 (0 is one kept from an older version).
    * { id, step, ends: [{ key, label, at }], at } */
   const COOK_KEY = 'kitchen.cook';
   let cooking = store.get(COOK_KEY);
   if (!cooking || !Array.isArray(cooking.ends) || !(Date.now() - cooking.at < 8 * 3600e3)) cooking = null;
+  const begun = () => !!cooking && (cooking.step > 1 || cooking.ends.length > 0); // only looking at step 1 is not cooking yet
   function setCooking(c) {
     cooking = c;
     if (c) store.set(COOK_KEY, c);
@@ -551,12 +590,12 @@
   // The bar over the tabs while a cook is put aside.
   function paintGoing() {
     const r = cooking && recipe(cooking.id);
-    const show = !!r && $('cook').hidden && (cooking.step > 0 || cooking.ends.length > 0);
+    const show = !!r && $('cook').hidden && begun();
     $('going').hidden = !show;
     if (!show) return;
     const soon = cooking.ends.map(leftOf).sort((a, b) => a - b)[0];
     $('goingWhat').textContent = L.shortTitle(r.title);
-    $('goingAt').textContent = soon === 0 ? 'Time is up' : soon ? clock(soon) : cooking.step ? `Step ${cooking.step} of ${r.steps.length}` : '';
+    $('goingAt').textContent = soon === 0 ? 'Time is up' : soon ? clock(soon) : `Step ${cooking.step} of ${r.steps.length}`;
   }
 
   // The screen stays awake while it is open (where the browser allows it).
@@ -572,8 +611,7 @@
   function openCook(r) {
     clearTimeout(cookOut);
     $('cook').classList.remove('closing');
-    if (!cooking || cooking.id !== r.id) cooking = { id: r.id, step: 0, ends: [], at: Date.now() };
-    $('cookPlate').innerHTML = P.cookPlateHtml(r);
+    if (!cooking || cooking.id !== r.id) cooking = { id: r.id, step: 1, ends: [], at: Date.now() };
     cookOpener = document.activeElement;
     Views.view('cook');
     $('cook').hidden = false;
@@ -592,64 +630,66 @@
     if (r) renderRecipeView(r); // Cook, or Continue
     if (cookOpener && document.contains(cookOpener)) cookOpener.focus({ preventScroll: true });
   }
+  const stepNow = (r) => Math.max(1, Math.min(cooking.step, r.steps.length));
   function paintCook() {
     const r = cooking && recipe(cooking.id);
-    if (!r) { closeCook(); return; }
+    if (!r || !r.steps.length) { closeCook(); return; }
     const factor = servingsOf(r) / r.servings;
     const last = r.steps.length;
-    const at = Math.min(cooking.step, last);
-    $('cookTitle').textContent = at ? `Step ${at} of ${last}` : `${L.shortTitle(r.title)} for ${servingsOf(r)}`;
-    $('cookIngs').hidden = !at || !r.ingredients.length;
-    $('cookPrev').hidden = !at;
-    $('cookPrevText').textContent = at > 1 ? partsText(r, at - 2, factor) : 'Ingredients';
-    $('cookPlate').hidden = !at;
-    for (const el of $('cookPlate').querySelectorAll('[data-at]')) {
-      const when = Number(el.dataset.at);
-      el.classList.toggle('on', el.classList.contains('halo') ? when === at && at < last : when <= at);
+    const at = stepNow(r);
+    $('cookTitle').textContent = `Step ${at} of ${last}`;
+    $('cookIngs').hidden = !r.ingredients.length;
+    $('cookPrev').disabled = at === 1;
+    $('cookNext').textContent = at === last ? 'Done, eat' : 'Next step';
+    // The one before, this one with its timers, and the next three. Tap one to go there.
+    let html = '';
+    for (let i = Math.max(1, at - 1); i <= Math.min(last, at + 3); i++) {
+      html += i === at ? `<p class="now-step" aria-current="step">${partsHtml(r, i - 1, factor)}</p><div id="cookStarts" class="starts"></div>`
+        : `<button type="button" class="${i < at ? 'was' : 'soon'}" data-goto="${i}"><span>${partsHtml(r, i - 1, factor)}</span></button>`;
     }
-    const text = at ? r.steps[at - 1] : '';
-    $('cookText').className = 'cook-text ' + (at ? '' : 'cook-list');
-    stepSize = text.length > 170 ? 2 : text.length > 95 ? 1 : 0;
-    $('cookText').innerHTML = at ? `<p>${partsHtml(r, at - 1, factor)}</p>` : ingsHtml(r, factor) || '<p>No ingredients written down.</p>';
+    $('cookText').innerHTML = html;
+    $('cookLive').textContent = partsText(r, at - 1, factor);
     $('cookNow').scrollTop = 0;
-    $('cookNext').querySelector('b').textContent = at === last ? 'Done' : at ? 'Next' : 'Start';
-    $('cookNext').querySelector('small').textContent = at < last ? partsText(r, at, factor) : '';
-    $('cookNext').classList.toggle('last', at === last);
-    drawnClocks = '';
+    drawnClocks = null; // draw and fit again, also when there are no timers
     paintClocks();
   }
-  // As large as fits: a step is never cut off, also on a small phone with timers running.
-  const STEP_SIZES = ['step-big', 'step-mid', 'step-long', 'step-tight'];
-  let stepSize = 0;
+  // As large as fits: the step you are on and its timers are never cut off, also on a small phone.
+  // When there is little room the step before goes first.
+  const STEP_SIZES = ['', 'mid', 'mid alone', 'long alone', 'tight alone'];
+  const FADE = 40; // the grey at the foot, where the next steps fade out
   function fitStep() {
-    if (!cooking || !cooking.step) return;
     const box = $('cookNow');
-    for (let i = stepSize; i < STEP_SIZES.length; i++) {
-      $('cookText').className = 'cook-text ' + STEP_SIZES[i];
-      if (box.scrollHeight <= box.clientHeight) return;
+    for (const size of STEP_SIZES) {
+      $('cookText').className = 'cook-text ' + size;
+      const starts = $('cookStarts');
+      const el = starts && starts.childElementCount ? starts : document.querySelector('.now-step');
+      if (!el || el.getBoundingClientRect().bottom <= box.getBoundingClientRect().bottom - FADE) return;
     }
   }
   window.addEventListener('resize', () => { if (!$('cook').hidden) fitStep(); });
-  // The times this step names, each a timer to start, then the ones running, from any step.
-  let drawnClocks = '';
+  // The times this step names, each a timer to start; the ones running stay in sight on every step.
+  let drawnClocks = null;
   function paintClocks() {
     if (!cooking || $('cook').hidden) return;
     const r = recipe(cooking.id);
-    if (!r) return;
-    const at = cooking.step;
-    const mine = at ? L.stepParts(r, at - 1, 1).map((p, j) => ({ key: at + ':' + j, label: p.timer, secs: p.secs })).filter((t) => t.label && !cooking.ends.some((e) => e.key === t.key)) : [];
-    // A running one names its step and leads back to it. Once it rings, anywhere on it stops it.
-    const html = mine.map((t) => `<button type="button" class="clock" data-start="${t.key}" data-secs="${t.secs}" data-label="${esc(t.label)}">${kitSvg('clock', 24)}Start ${esc(t.label)}</button>`).join('')
-      + cooking.ends.map((e) => {
-        const step = parseInt(e.key, 10);
-        const left = leftOf(e);
-        return `<div class="clock run${left ? '' : ' up'}"><button type="button" class="clock-go" ${left ? `data-goto="${step}"` : `data-stop="${e.key}"`}><span>Step ${step}${left ? `<i>, ${esc(e.label)}</i>` : ''}</span><b>${left ? clock(left) : 'Time is up'}</b></button><button type="button" class="icon" data-stop="${e.key}" aria-label="Stop the timer of step ${step}">${kitSvg('close', 24)}</button></div>`;
-      }).join('');
-    if (html === drawnClocks) return;
-    drawnClocks = html;
+    if (!r || !$('cookStarts')) return;
+    const at = stepNow(r);
+    const factor = servingsOf(r) / r.servings;
+    const starts = L.stepParts(r, at - 1, 1).map((p, j) => ({ key: at + ':' + j, label: p.timer, secs: p.secs })).filter((t) => t.label && !cooking.ends.some((e) => e.key === t.key))
+      .map((t) => `<button type="button" class="start" data-start="${t.key}" data-secs="${t.secs}" data-label="${esc(t.label)}">${kitSvg('play', 24)}Start ${esc(t.label)}</button>`).join('');
+    // A running one shows its step and leads back to it. Once it rings, anywhere on it stops it.
+    const running = cooking.ends.map((e) => {
+      const step = parseInt(e.key, 10);
+      const left = leftOf(e);
+      return `<div class="clock${left ? '' : ' up'}"><button type="button" class="clock-go" ${left ? `data-goto="${step}"` : `data-stop="${e.key}"`}><b>${left ? clock(left) : 'Time is up'}</b><span><i>Step ${step}. </i>${esc(r.steps[step - 1] ? partsText(r, step - 1, factor) : e.label)}</span></button><button type="button" class="icon" data-stop="${e.key}" aria-label="Stop the timer of step ${step}">${kitSvg('close', 24)}</button></div>`;
+    }).join('');
+    if (starts + running === drawnClocks) return;
     const rows = $('cookClocks').childElementCount;
-    $('cookClocks').innerHTML = html;
-    if ($('cookClocks').childElementCount !== rows || !/step-/.test($('cookText').className)) fitStep();
+    const first = drawnClocks === null;
+    drawnClocks = starts + running;
+    if ($('cookStarts').innerHTML !== starts) $('cookStarts').innerHTML = starts;
+    $('cookClocks').innerHTML = running;
+    if (first || $('cookClocks').childElementCount !== rows) fitStep();
   }
   // A drop of water or a double tap must not skip a step: a second tap right after is ignored.
   let steppedAt = 0;
@@ -662,7 +702,7 @@
     const r = cooking && recipe(cooking.id);
     if (!r) { closeCook(); return; }
     if (by > 0 && cooking.step >= r.steps.length) { doneCooking(r); return; }
-    setCooking(Object.assign({}, cooking, { step: Math.max(0, Math.min(r.steps.length, cooking.step + by)), at: Date.now() }));
+    setCooking(Object.assign({}, cooking, { step: Math.max(1, Math.min(r.steps.length, stepNow(r) + by)), at: Date.now() }));
     paintCook();
   }
   /* Done: tonight's dinner is noted, so Most cooked stays right without planning anything.
@@ -747,7 +787,7 @@
     editing = undefined;
     draft = null; // still in the list behind the pill
     if (back && recipe(back)) showRecipe(back);
-    else { openRecipe = null; recipeScreen('home'); }
+    else { openRecipe = null; recipeScreen(from); }
   }
 
   // Everything in the form as typed, row by row, so a Cancel can be undone.
@@ -857,7 +897,6 @@
     const t = today();
     const plan = L.pizzaPlan(s.night, s.gf, t);
     $('nTitle').textContent = plan.title;
-    $('nTitle').style.cssText = fit(plan.title);
     $('nBody').textContent = plan.body;
     $('dCount').textContent = plural(s.count, 'pizza', 'pizzas');
     $('dSize').textContent = s.size + ' inch';
@@ -1253,7 +1292,7 @@
       // A recipe being written stays as it is.
       if (editing !== undefined) { toast('Save or cancel the recipe you are writing first.'); return; }
       closeSheet();
-      setTab('recipes');
+      if (ui.tab !== 'recipes') setTab('recipes');
       openForm(o.item.id, o);
       return;
     }
@@ -1298,8 +1337,7 @@
       openSheet({ kind: 'ingredients' }, sheetHead(`Ingredients for ${servingsOf(r)}`) + ingsHtml(r, servingsOf(r) / r.servings));
       return;
     }
-    if (on('[data-goto]')) { cookStep(Number(on('[data-goto]').dataset.goto) - cooking.step); return; }
-    if (on('[data-ing]')) { tapIngredient(recipe(cooking.id), on('[data-ing]')); return; }
+    if (on('[data-goto]')) { tapStep(Number(on('[data-goto]').dataset.goto) - cooking.step); return; }
     const go = on('[data-start]');
     if (go) {
       unlockSound();
@@ -1328,10 +1366,29 @@
   // The lock lapses when the phone locks or the app goes to the background; take it again.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !$('cook').hidden) keepAwake(true); });
 
-  $('findRecipe').addEventListener('input', renderRecipes);
-  $('recipeList').addEventListener('click', (e) => {
-    const g = e.target.closest('[data-group]');
-    if (g) { openGroup(g.dataset.group); return; }
+  $('findRecipe').addEventListener('input', () => { renderRecipes(); window.scrollTo(0, 0); });
+  $('recipesHome').addEventListener('click', (e) => {
+    const on = (sel) => e.target.closest(sel);
+    if (on('[data-recipe]')) { showRecipe(on('[data-recipe]').dataset.recipe); return; }
+    if (on('[data-craving]')) { pickCraving(on('[data-craving]').dataset.craving); return; }
+    const max = on('[data-max]');
+    if (max) { picks.max = picks.max === Number(max.dataset.max) ? 0 : Number(max.dataset.max); picked(); return; }
+    if (on('[data-veg]')) { picks.veg = !picks.veg; picked(); return; }
+    if (on('[data-clear]')) { clearPicks(); picked(); return; }
+    if (on('[data-all]')) openSearch(false);
+  });
+  // From the bar the field is ready to type in; "All recipes" is for looking, so no keyboard.
+  function openSearch(type) {
+    if (ui.tab !== 'recipes') setTab('recipes');
+    $('findRecipe').value = '';
+    renderRecipes();
+    placeOf.search = 0;
+    recipeScreen('search');
+    if (type) $('findRecipe').focus({ preventScroll: true });
+  }
+  $('openSearch').addEventListener('click', () => openSearch(true));
+  $('closeSearch').addEventListener('click', () => { $('findRecipe').value = ''; recipeScreen('home'); });
+  $('foundList').addEventListener('click', (e) => {
     const b = e.target.closest('[data-recipe]');
     if (b) showRecipe(b.dataset.recipe);
   });
@@ -1343,7 +1400,7 @@
     const r = recipe(openRecipe);
     if (r) markStep(r, Number(e.target.dataset.step), true);
   });
-  $('newRecipe').addEventListener('click', () => openForm(null));
+  $('newRecipe').addEventListener('click', () => { if (ui.tab !== 'recipes') setTab('recipes'); openForm(null); });
   $('cancelForm').addEventListener('click', cancelForm);
   $('recipeForm').addEventListener('submit', saveForm);
   // The empty ingredient rows at the end of the form (a new recipe starts with three).
@@ -1422,7 +1479,7 @@
    * the new worker is in charge (controllerchange), but only when that cannot lose anything:
    * no recipe being written, read or cooked, no timer running, no sheet open, nothing typed
    * in a field, no Undo on offer. Otherwise it looks again each time the app is put away. */
-  const atRest = () => editing === undefined && openRecipe === null && !sheet && $('cook').hidden && !undoFn
+  const atRest = () => editing === undefined && openRecipe === null && screen === 'home' && !sheet && $('cook').hidden && !undoFn
     && !cooking
     && !$('findRecipe').value.trim()
     && !(document.activeElement && document.activeElement.matches('input:not([type="checkbox"]), textarea, select'));
@@ -1473,7 +1530,7 @@
       await new Promise((done) => setTimeout(done, 4000));
       for (const id of Object.keys(P.PHOTOS)) {
         if (!navigator.onLine) return;
-        await fetch(P.photoOf(id)).then((r) => r.blob()).catch(() => {});
+        for (const src of [P.photoOf(id), P.wideOf(id)]) if (src) await fetch(src).then((r) => r.blob()).catch(() => {});
       }
     });
   }

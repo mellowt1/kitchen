@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kitchen</title>
-<meta name="description" content="A recipe book: every dish on its plate, cooking one step at a time, and pizza dough.">
+<meta name="description" content="What are you craving? A recipe book to choose from by picture and cook from one step at a time, and pizza dough.">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,21 +16,22 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="preload" href="fonts/familjen-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/hanken-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<!-- Kitchen is a recipe book. Strips across the screen, one open in yolk; plates run off the edge.
+<!-- Kitchen is a recipe book: Home to choose by picture, a recipe, cooking step by step, and dough.
      The look and its rules: DESIGN.md. -->
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <!-- The kit's glyphs (PAUL AGENTS/kit-icons/icons.svg), generated: npm run icons-check -- --fix. Don't edit between these lines. kit:begin -->
-  <symbol id="i-chev-l" data-k="chev-left" viewBox="0 0 24 24"><path d="M15 5.5L8.5 12l6.5 6.5"/></symbol>
-  <symbol id="i-chev-r" data-k="chev-right" viewBox="0 0 24 24"><path d="M9 5.5L15.5 12l-6.5 6.5"/></symbol>
   <symbol id="i-close" data-k="close" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
   <symbol id="i-plus" data-k="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
   <symbol id="i-minus" data-k="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
   <symbol id="i-search" data-k="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></symbol>
+  <symbol id="i-chev-l" data-k="chev-left" viewBox="0 0 24 24"><path d="M15 5.5L8.5 12l6.5 6.5"/></symbol>
+  <symbol id="i-list" data-k="list" viewBox="0 0 24 24"><path d="M7.5 6h13M7.5 12h13M7.5 18h13"/><circle cx="3.75" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="3.75" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="3.75" cy="18" r="1.3" fill="currentColor" stroke="none"/></symbol>
   <!-- kit:end -->
 </svg>
 
@@ -44,14 +45,26 @@
     <!-- Recipes -->
     <section id="v-recipes" class="view" aria-label="Recipes">
       <div id="recipesHome">
-        <h1 class="sr">Recipes</h1>
-        <div class="find">
-          <svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-search"/></svg>
-          <label class="sr" for="findRecipe">Find a dish or an ingredient</label>
-          <input id="findRecipe" type="search" placeholder="Dish or ingredient" autocomplete="off" enterkeyhint="search">
-          <button type="button" class="icon" id="newRecipe" aria-label="Add a recipe"><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
+        <h1>What are you craving?</h1>
+        <div id="cravings" class="cravings" role="group" aria-label="Cravings"></div>
+        <div id="chips" class="chips" role="group" aria-label="Only show">
+          <button type="button" class="chip" data-max="30" aria-pressed="false">Up to 30 min</button>
+          <button type="button" class="chip" data-max="60" aria-pressed="false">Up to an hour</button>
+          <button type="button" class="chip" data-veg aria-pressed="false">Vegetarian</button>
         </div>
         <div id="recipeList"></div>
+      </div>
+
+      <div id="recipeSearch" hidden>
+        <div class="find">
+          <div class="find-box">
+            <svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-search"/></svg>
+            <label class="sr" for="findRecipe">Find a dish or an ingredient</label>
+            <input id="findRecipe" type="search" placeholder="Dish or ingredient" autocomplete="off" enterkeyhint="search">
+          </div>
+          <button type="button" class="icon" id="closeSearch" aria-label="Close search"><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
+        </div>
+        <div id="foundList"></div>
       </div>
 
       <div id="recipeView" hidden></div>
@@ -89,8 +102,7 @@
     <section id="v-dough" class="view" aria-label="Pizza dough">
       <header class="top">
         <span class="big"><span class="plate"><img src="photos/pizza.webp" alt="" decoding="async" draggable="false"></span></span>
-        <span class="push"></span>
-        <div class="half"><h1 id="nTitle"></h1></div>
+        <h1 id="nTitle"></h1>
       </header>
       <div class="two">
         <div>
@@ -130,20 +142,20 @@
     <button type="button" id="goingOpen" class="going-open"><span id="goingWhat"></span><b id="goingAt"></b></button>
     <button type="button" id="goingStop" class="icon" aria-label="Stop cooking"><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button>
   </div>
-  <nav class="tabs" aria-label="Sections">
-    <button type="button" class="tab" data-tab="recipes">Recipes</button>
-    <button type="button" class="tab" data-tab="dough">Dough</button>
+  <nav class="nav" aria-label="Kitchen">
+    <!-- a house: the kit has none -->
+    <button type="button" class="round" data-tab="recipes" aria-label="Home"><svg data-art width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3.2 3.500 10v10a1 1 0 0 0 1 1h5v-6h5v6h5a1 1 0 0 0 1-1V10z"/></svg></button>
+    <button type="button" class="pill grow" id="openSearch"><svg width="22" height="22" class="ico" aria-hidden="true"><use href="#i-search"/></svg>Search</button>
+    <button type="button" class="pill" data-tab="dough">Dough</button>
+    <button type="button" class="round" id="newRecipe" aria-label="Add a recipe"><svg width="26" height="26" class="ico" aria-hidden="true"><use href="#i-plus"/></svg></button>
   </nav>
 
   <div id="cook" class="cook" role="dialog" aria-modal="true" aria-labelledby="cookTitle" tabindex="-1" hidden>
-    <div class="cook-bar"><b id="cookTitle"></b><button type="button" id="cookIngs" class="cook-ings">Ingredients</button><button type="button" class="icon" data-cookx aria-label="Close"><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button></div>
-    <button type="button" id="cookPrev" class="prev" aria-label="Back one step"><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg><span id="cookPrevText"></span></button>
-    <div id="cookNow" class="now">
-      <div id="cookText" aria-live="polite"></div>
-      <div id="cookPlate" class="cook-plate"></div>
-    </div>
+    <div class="cook-bar"><button type="button" class="icon" data-cookx aria-label="Close"><svg width="26" height="26" class="ico" aria-hidden="true"><use href="#i-close"/></svg></button><b id="cookTitle"></b><button type="button" id="cookIngs" class="icon" aria-label="Ingredients"><svg width="26" height="26" class="ico" aria-hidden="true"><use href="#i-list"/></svg></button></div>
+    <p id="cookLive" class="sr" aria-live="polite"></p>
+    <div id="cookNow" class="now"><div id="cookText"></div></div>
     <div id="cookClocks" class="clocks"></div>
-    <button type="button" id="cookNext" class="next"><span><b></b><small></small></span><svg width="24" height="24" class="ico" aria-hidden="true"><use href="#i-chev-r"/></svg></button>
+    <div class="cook-foot"><button type="button" id="cookPrev" class="prev" aria-label="Back one step"><svg width="26" height="26" class="ico" aria-hidden="true"><use href="#i-chev-l"/></svg></button><button type="button" id="cookNext" class="btn next"></button></div>
   </div>
 
   <div id="sheet" class="sheet-wrap" hidden>

@@ -7,6 +7,7 @@
  *   amounts    parse, scale and print ingredient amounts
  *   time       how long a recipe really needs, waiting included
  *   aisles     the shop's order and a guess from the item's name
+ *   cravings   what a dish is when you are hungry: Korean, soup, breakfast
  */
 (function (root) {
   'use strict';
@@ -533,6 +534,30 @@
     return extra >= 300 ? { min: base, ahead: true } : { min: base + extra, ahead: false };
   }
 
+  /* ---------- Cravings ---------- */
+  // Read from the title and the ingredients, so a new recipe finds its own place. One dish can be
+  // in several. In the order they are shown.
+  const has = (re) => (t) => re.test(t);
+  const CRAVINGS = [
+    ['Korean', has(/korean|jeyuk|bulgogi|bokkeum|kbbq|\bjuk\b|dakjuk|mayak|kimchi|bibimbap|japchae|tteok|jjigae|galbi/)],
+    ['Ecuadorian', has(/ecuador|ecuatorian|menestra|\bseco de|churrasco|hornado|locro|encebollado|guatita|llapingacho|patacon|encurtido|empanadas de viento|colada morada|sopa de pollo con fideo/)],
+    ['Chicken', (t, items) => /chicken|pollo|wings/.test(t) || items.some((x) => /^(boneless |skinless |whole |leftover |cooked )*chicken(?! (stock|broth|bouillon|powder))/.test(x))],
+    ['Beef', (t, items) => /\bbeef|steak|\bcarne\b|gyudon|\blomo\b/.test(t) || items.some((x) => /\bbeef\b(?! (stock|broth|bouillon))|bavette|riblappen|steak|picanha|entrecote/.test(x))],
+    ['Rice bowl', (t, items) => /rice bowl|donburi|oyakodon|gyudon|\brice\b/.test(t.replace(/porridge.*|.*porridge/, '')) || (/bokkeum|bulgogi/.test(t) && items.some((x) => /\brice\b(?! (vinegar|flour|wine|syrup))/.test(x)))],
+    ['Soup', has(/\bsoup|\bsopa|locro|porridge|ramen|\bpho\b|\bcaldo|chowder/)],
+    ['Pasta', has(/pasta|spaghetti|macaroni|mac and cheese|orzo|lasagn|gnocchi|penne|carbonara|linguine/)],
+    ['Breakfast', has(/pancake|waffle|rancheros|hash ?brown|bagel|arepa|breakfast|omelet|granola|french toast|and eggs/)],
+  ];
+  function cravingsOf(r) {
+    const title = plain(r.title);
+    const items = r.ingredients.map((g) => plain(g.item));
+    return CRAVINGS.filter(([, is]) => is(title, items)).map(([name]) => name);
+  }
+  // A dish to eat, not something that goes with one.
+  const isMeal = (r) => !/pickle|marinade|dough|cracker|chimichurri|encurtido|colada|\bsauce$|\bdip\b|dressing/.test(plain(r.title));
+  // What a title says between brackets: "Ecuadorian Beef Stew".
+  const subTitle = (title) => (/^.+\((.+)\)\s*$/.exec(title) || ['', ''])[1];
+
   /* ---------- Finding a recipe ---------- */
   const plain = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   // Letters to change, add, drop or swap to get from a to b; stops counting past max.
@@ -577,7 +602,8 @@
   }
 
   const api = {
-    minutesOf, needs, findRecipes, stepParts, shortTitle,
+    minutesOf, needs, findRecipes, stepParts, shortTitle, subTitle,
+    CRAVINGS: CRAVINGS.map(([name]) => name), cravingsOf, isMeal,
     AISLES, AISLE_KEYS, guessAisle, cleanLine, titleCase,
     localDate, addDays, isoWeek, dayName, longDate, dateOfDayId, dayIdOf, PEOPLE, mealId, isOldDayId,
     DOUGH_DEFAULT, TWEAK_STEP, TWEAK_RANGE, doughCalc, grams, ballGrams, pctText, STEPS_NY, STEPS_GF, bakeNote, mixDate, pizzaPlan,

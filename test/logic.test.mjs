@@ -334,6 +334,28 @@ test('short names drop what is between brackets', () => {
   assert.equal(L.shortTitle('(Untitled)'), '(Untitled)');
 });
 
+test('what is between brackets is the line under the name', () => {
+  assert.equal(L.subTitle('Pollo Sudado (Ecuadorian Braised Chicken)'), 'Ecuadorian Braised Chicken');
+  assert.equal(L.subTitle('Oyakodon'), '');
+  assert.equal(L.subTitle('(Untitled)'), '');
+});
+
+test('cravings come from the title and the ingredients', () => {
+  const of = (title, ...items) => L.cravingsOf({ title, ingredients: items.map((item) => ({ item })) });
+  assert.deepEqual(of('Bulgogi Chicken', 'chicken', 'rice'), ['Korean', 'Chicken', 'Rice bowl']);
+  assert.deepEqual(of('Seco de Carne (Ecuadorian Beef Stew)', 'riblappen'), ['Ecuadorian', 'Beef']);
+  assert.deepEqual(of('Gyudon', 'bavette, sliced', 'cooked rice'), ['Beef', 'Rice bowl']);
+  assert.deepEqual(of('Dakjuk (Korean Chicken Porridge)', 'cooked rice', 'chicken thigh'), ['Korean', 'Chicken', 'Soup']);
+  assert.deepEqual(of('Tomato Soup', 'chicken stock', 'tomatoes'), ['Soup']); // stock is not chicken
+  assert.deepEqual(of('Chicharrón', 'pork belly'), []);
+  assert.deepEqual(of('Pancakes', 'flour', 'egg'), ['Breakfast']);
+});
+
+test('pickles, sauces and dough are not a meal', () => {
+  const meal = (title) => L.isMeal({ title });
+  assert.deepEqual(['Oyakodon', 'Refrigerator Dill Pickles', 'Lamb Leg Marinade', 'Flammkuchen Dough', 'Chimichurri', 'Buffalo Wings'].filter(meal), ['Oyakodon', 'Buffalo Wings']);
+});
+
 const bowl = { id: 'testbowl', updatedAt: 1, ingredients: [
   { qty: 200, unit: 'g', item: 'beef, sliced', aisle: 'meat' }, { qty: 1, unit: '', item: 'onion', aisle: 'produce' },
   { qty: 250, unit: 'g', item: 'cooked rice', aisle: 'pasta' }, { qty: 100, unit: 'ml', item: 'water', aisle: 'other' }, { qty: null, unit: '', item: 'salt', aisle: 'spices' },
@@ -344,18 +366,19 @@ test('plates: a piece per ingredient, the same every time, water and salt left o
   assert.deepEqual(p.map((x) => x.i).sort(), [0, 1, 2]);
   for (const x of p) assert.match(x.d, /^M[\d. L-]+Z$/);
   assert.deepEqual(P.reveal({ ...bowl, updatedAt: 2 }).map((x) => x.d), p.map((x) => x.d));
-  assert.deepEqual(P.usedAt(bowl), [1, 0, -1, 1, -1]);
 });
 
-test('plates: drawn without a photo; while cooking each piece knows its step', () => {
+test('plates: drawn without a photo, on a card too', () => {
   assert.doesNotMatch(P.plateHtml(bowl), /<img/);
   assert.equal((P.plateHtml(bowl).match(/<path/g) || []).length, 3);
-  const at = [...P.cookPlateHtml(bowl).matchAll(/class="piece" data-at="(\d+)"/g)].map((m) => +m[1]).sort();
-  assert.deepEqual(at, [1, 2, 3]); // the rice, named in no step, comes with the last one
+  assert.match(P.wideHtml(bowl), /class="plate"/);
+  assert.match(P.wideHtml({ ...bowl, id: Object.keys(P.PHOTOS)[0] }), /photos\/wide\/\w+\.webp/);
 });
 
 test('plates: every photo has a file and a credit, and every file a photo', () => {
-  const files = readdirSync(new URL('../app/photos/', import.meta.url)).map((f) => f.replace('.webp', '')).sort();
-  assert.deepEqual(Object.keys(P.PHOTOS).concat(P.PHOTOS.pizza ? [] : ['pizza']).sort(), files);
+  const files = (dir) => readdirSync(new URL('../app/photos/' + dir, import.meta.url)).filter((f) => f.endsWith('.webp')).map((f) => f.replace('.webp', '')).sort();
+  const ids = Object.keys(P.PHOTOS).sort();
+  assert.deepEqual(ids, files(''));
+  assert.deepEqual(ids.filter((id) => id !== 'pizza'), files('wide/'));
   for (const [id, x] of Object.entries(P.PHOTOS)) assert.ok(x.by && x.lic && /^https:\/\//.test(x.page), id);
 });

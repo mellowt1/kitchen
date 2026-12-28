@@ -5,12 +5,12 @@
       "file": "app/index.html",
       "format": "sprite",
       "ids": {
-        "i-chev-l": "chev-left",
-        "i-chev-r": "chev-right",
         "i-close": "close",
         "i-plus": "plus",
         "i-minus": "minus",
-        "i-search": "search"
+        "i-search": "search",
+        "i-chev-l": "chev-left",
+        "i-list": "list"
       }
     },
     {
@@ -22,7 +22,8 @@
         "clock",
         "close",
         "chev-left",
-        "check"
+        "edit",
+        "play"
       ]
     }
   ],
