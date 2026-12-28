@@ -150,6 +150,15 @@ input, textarea, select { font: inherit; color: inherit; }
 .closing { opacity: 0; transition: opacity var(--t-exit) ease-out; }
 .nocode { max-width: 420px; margin: 20vh auto 0; padding: 0 var(--side); } .nocode p { margin-top: 12px; }
 
+/* ---------- Back, with a finger ---------- */
+/* The screen follows the finger over the one it came from. Its parts move one by one: moved as a
+   whole, Cook at the foot would no longer be fixed to the screen. A white sheet moves along behind them. */
+.app.pull::before { content: ''; position: fixed; inset: 0; z-index: 1; background: var(--ground); box-shadow: 0 0 28px rgb(40 20 10 / 0.18); transform: translateX(var(--pull)); }
+.front > * { transform: translateX(var(--pull)); } .front > :not(.top-bar, .foot-bar, .find) { position: relative; z-index: 2; }
+.under { position: fixed; z-index: 0; } .under .find { position: relative; top: var(--at); } .app[data-under="home"] .nav { display: flex; z-index: 0; }
+.cook.pull { transform: translateX(var(--pull)); box-shadow: 0 0 28px rgb(40 20 10 / 0.18); }
+.app.glide::before, .app.glide .front > *, .cook.glide { transition: transform var(--slow) var(--ease); }
+
 /* ---------- Other screens ---------- */
 /* Short: Safari with its bars. */
 @media (max-height: 700px) and (max-width: 899px) { .top .big { width: min(264px, 70vw); } .top h1 { padding-top: 24px; } .cook-foot .prev { width: 60px; height: 60px; } .cook-foot .next { min-height: 60px; } .clock, .clock-go { min-height: 64px; } }

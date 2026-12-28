@@ -40,6 +40,7 @@ Paul picked this look on 28 Dec 2026: choosing works as in Uber Eats, a recipe a
 - **Search**: every recipe from A to Z, narrowed by dish or ingredient.
 - **A recipe**: the dish on a white-rimmed plate, name, time and servings, ingredients with the amount first, steps. Cook stays at the foot.
 - **The bar** (Home, Search, Dough, +) floats on Home and Dough only.
+- **Back** is also a swipe to the right, from anywhere on a recipe, the form or the search: the screen follows the finger and the one before lies under it. An edited form that is swiped away has Undo, as with Cancel. While cooking it only starts at the left edge.
 
 ## Type
 

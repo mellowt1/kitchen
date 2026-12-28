@@ -411,6 +411,106 @@
     picked();
   }
 
+  /* ---------- Back, with a finger ---------- */
+  // One screen back: from the form to its recipe, from a recipe to where it was opened, from the
+  // search to Home, from cooking to the page under it (the cook is kept).
+  function goBack() {
+    if (!$('cook').hidden) closeCook(true);
+    else if (screen === 'form') cancelForm();
+    else if (screen === 'view') { openRecipe = null; recipeScreen(from); }
+    else if (screen === 'search') { $('findRecipe').value = ''; recipeScreen('home'); }
+  }
+  const DIVS = { home: 'recipesHome', search: 'recipeSearch', view: 'recipeView', form: 'recipeForm' };
+  let pull = null; // the finger that is down: { x, y, on, by, speed, ... }; on: it is a swipe back
+  let gliding = false; // let go, and still on its way
+  const pullTo = (px) => { for (const el of [$('app'), $('cook')]) el.style.setProperty('--pull', px + 'px'); };
+
+  // Where a swipe may start. Not in a row that can itself go that way, nor in the field being typed in.
+  function pullStart(e) {
+    if (pull && pull.on) { pullEnd(false); return; } // a second finger
+    pull = null;
+    if (gliding || sheet || e.touches.length !== 1) return;
+    const cook = !$('cook').hidden;
+    const t = e.touches[0];
+    // Cooking is wet hands: only from the edge, so a wipe across the step does nothing.
+    if (cook ? t.clientX > 36 || $('cook').classList.contains('closing') : ui.tab !== 'recipes' || screen === 'home') return;
+    if (e.target === document.activeElement && e.target.matches('input:not([type="checkbox"]), textarea')) return;
+    if (!getSelection().isCollapsed) return;
+    for (let el = e.target; el && el !== document.body; el = el.parentElement) if (el.scrollLeft > 0) return;
+    pull = { x: t.clientX, y: t.clientY, at: e.timeStamp, last: t.clientX, speed: 0, by: 0, on: false, cook, screen };
+  }
+  function pullMove(e) {
+    if (!pull) return;
+    const t = e.touches[0];
+    const dx = t.clientX - pull.x;
+    const dy = Math.abs(t.clientY - pull.y);
+    if (!pull.on) {
+      if (Math.abs(dx) < 10 && dy < 10) return;
+      if (dx < dy * 1.5 || !e.cancelable) { pull = null; return; } // scrolling, or the other way
+      pull.on = true;
+      pull.x = t.clientX; // from here, so the page does not jump
+      pullShow();
+    }
+    e.preventDefault();
+    pull.speed = (t.clientX - pull.last) / Math.max(1, e.timeStamp - pull.at);
+    pull.last = t.clientX;
+    pull.at = e.timeStamp;
+    pull.by = Math.max(0, t.clientX - pull.x);
+    pullTo(pull.by);
+  }
+  // The screen it goes back to lies under this one, at the place it was left.
+  function pullShow() {
+    pullTo(0);
+    if (pull.cook) { $('cook').classList.add('pull'); return; }
+    const back = screen === 'search' ? 'home' : screen === 'form' && editing && recipe(editing) ? 'view' : from;
+    const under = back === 'view' && openRecipe !== editing ? null : $(DIVS[back]);
+    pull.front = $(DIVS[screen]);
+    pull.under = under;
+    if (under) {
+      const box = $('v-recipes').getBoundingClientRect();
+      const at = placeOf[back] || 0;
+      $('recipeList').classList.remove('fresh'); // or it would fade in again
+      Object.assign(under.style, { top: box.top + window.scrollY - at + 'px', left: box.left + 'px', width: box.width + 'px' });
+      under.style.setProperty('--at', at + 'px');
+      under.classList.add('under');
+      under.hidden = false;
+      $('app').dataset.under = back;
+    }
+    pull.front.classList.add('front');
+    $('app').classList.add('pull');
+  }
+  function pullEnd(go) {
+    const p = pull;
+    pull = null;
+    if (!p || !p.on) return;
+    gliding = true;
+    const all = [$('app'), $('cook')];
+    for (const el of all) el.classList.add('glide');
+    pullTo(go ? window.innerWidth : 0);
+    setTimeout(() => {
+      gliding = false;
+      // Sync may have taken the screen away in the meantime (deleted on the other phone).
+      const here = p.cook ? !$('cook').hidden : $('cook').hidden && screen === p.screen;
+      for (const el of all) { el.classList.remove('glide', 'pull'); el.style.removeProperty('--pull'); }
+      if (p.front) p.front.classList.remove('front');
+      if (p.under) {
+        p.under.classList.remove('under');
+        p.under.removeAttribute('style');
+        delete $('app').dataset.under;
+        if (here && !go) p.under.hidden = true;
+      }
+      if (here && go) goBack();
+    }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : kitMs('--slow', 280));
+  }
+  document.addEventListener('touchstart', pullStart, { passive: true });
+  document.addEventListener('touchmove', pullMove, { passive: false }); // it holds the page still once it is a swipe
+  document.addEventListener('touchend', (e) => {
+    if (!pull) return;
+    const speed = e.timeStamp - pull.at > 100 ? 0 : pull.speed; // px per ms; a finger that waited has none
+    pullEnd(speed > 0.4 || (speed > -0.2 && pull.by > window.innerWidth * 0.35));
+  });
+  document.addEventListener('touchcancel', () => pullEnd(false));
+
   /* ---------- One recipe ---------- */
   // How many it is cooked for, remembered per recipe on this phone.
   const servingsOf = (r) => (ui.srv && ui.srv[r.id]) || r.servings;
@@ -488,7 +588,7 @@
     const r = recipe(openRecipe);
     if (!r) return;
     const on = (sel) => e.target.closest(sel);
-    if (on('[data-back]')) { openRecipe = null; recipeScreen(from); return; }
+    if (on('[data-back]')) { goBack(); return; }
     const s = on('[data-rsrv]');
     if (s) { setServings(r, servingsOf(r) + Number(s.dataset.rsrv)); renderRecipeView(r); refocus(`[data-rsrv="${s.dataset.rsrv}"]`); return; }
     if (on('[data-rback]')) { setServings(r, r.servings); renderRecipeView(r); refocus('[data-rsrv="1"]'); return; }
@@ -633,11 +733,12 @@
     $('cook').focus({ preventScroll: true });
     keepAwake(true);
   }
-  function closeCook() {
+  function closeCook(now) { // now: it is already out of sight
     if ($('cook').hidden || $('cook').classList.contains('closing')) return;
     keepAwake(false);
     document.documentElement.classList.remove('still');
-    cookOut = leave($('cook'), () => { $('cook').hidden = true; paintGoing(); });
+    if (now) { $('cook').hidden = true; paintGoing(); }
+    else cookOut = leave($('cook'), () => { $('cook').hidden = true; paintGoing(); });
     const r = openRecipe !== null && recipe(openRecipe);
     if (r) renderRecipeView(r); // Cook, or Continue
     if (cookOpener && document.contains(cookOpener)) cookOpener.focus({ preventScroll: true });
@@ -957,7 +1058,7 @@
     const back = editing;
     editing = undefined;
     draft = null; // still in the list behind the pill
-    if (back && recipe(back)) showRecipe(back);
+    if (back && recipe(back)) { openRecipe = back; confirmDelete = false; renderRecipes(); recipeScreen('view'); }
     else { openRecipe = null; recipeScreen(from); }
   }
 
@@ -1564,7 +1665,7 @@
     if (type) $('findRecipe').focus({ preventScroll: true });
   }
   $('openSearch').addEventListener('click', () => openSearch(true));
-  $('closeSearch').addEventListener('click', () => { $('findRecipe').value = ''; recipeScreen('home'); });
+  $('closeSearch').addEventListener('click', goBack);
   $('foundList').addEventListener('click', (e) => {
     const b = e.target.closest('[data-recipe]');
     if (b) showRecipe(b.dataset.recipe);

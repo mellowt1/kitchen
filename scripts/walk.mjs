@@ -3,7 +3,7 @@
 // Nothing leaves this machine: app/ is served here and the Worker is a mock that uses the real
 // Worker's own checks (../todo/worker/src/kitchen.js has to be next to this repo).
 //   npm run walk                        everything, about a minute
-//   node scripts/walk.mjs cr,320        only these parts: cr wk 320 short steps pc offline two photo photowk
+//   node scripts/walk.mjs cr,320        only these parts: cr wk 320 short steps pc offline two photo photowk swipe swipewk
 //   node scripts/walk.mjs --backup=<paul-hub.json>   the same on the kitchen in a local backup
 // Screenshots go to verify-shots/ (gitignored: with --backup they show his own recipes).
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
@@ -133,7 +133,29 @@ async function snaps(b, t) {
   await take('[data-photo]'); ok(t + 'photo: his own goes before it', await until(async () => await p.locator('.shot').count() === 1 && await p.locator('.foot a').count() === 0));
   await A.c.close(); await B.c.close();
 }
-const parts = (process.argv.slice(2).find((x) => !x.startsWith('--')) || 'cr,wk,320,short,steps,pc,offline,two,photo,photowk').split(','), [cr, wk] = await Promise.all([chromium.launch(), webkit.launch()]), safe = (n, f) => parts.includes(n) && f().catch((e) => bad.push(n + ' ' + e.message.slice(0, 400)));
+// Back with a finger: the form, a recipe, the search and cooking; what must not go back stays.
+async function swipes(b, t) {
+  const { p, c } = await open(b, 390, 844, { hasTouch: true, isMobile: true }), on = (s) => p.locator(s).isVisible(), cdp = b === cr ? await c.newCDPSession(p) : null;
+  // Chromium gets real touches; WebKit has no way to send a drag, so there the page gets the events.
+  const touch = async (type, x, y) => { if (cdp) return cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    return p.evaluate(([type, x, y]) => { if (type === 'touchStart') window.touched = document.elementFromPoint(x, y); const e = new Event(type.toLowerCase(), { bubbles: true, cancelable: true }); Object.defineProperty(e, 'touches', { value: type === 'touchEnd' ? [] : [{ clientX: x, clientY: y }] }); window.touched.dispatchEvent(e); }, [type, x, y]); };
+  const drag = async (x0, x1, y0 = 400, y1 = y0, hold) => { await touch('touchStart', x0, y0); for (let i = 1; i <= 12; i++) { await touch('touchMove', x0 + (x1 - x0) * i / 12, y0 + (y1 - y0) * i / 12); await p.waitForTimeout(16); } if (hold) { await p.waitForTimeout(150); await hold(); } await touch('touchEnd', x1, y1); await p.waitForTimeout(450); };
+  const clean = () => p.evaluate(() => !document.querySelector('.front, .under, .pull, .glide, [data-under]') && [...document.querySelectorAll('#v-recipes > *')].filter((e) => !e.hidden).length === 1);
+  await p.locator('[data-all]').click(); await p.evaluate(() => scrollTo(0, 120)); await p.waitForTimeout(100); const y0 = await p.evaluate(() => scrollY); await p.locator('.row', { hasText: 'Shakshuka' }).click();
+  await drag(60, 160, 400, 400, async () => { await shot(p, t + 'swipe-recipe'); const s = await p.evaluate(() => ({ find: document.querySelector('.find').getBoundingClientRect().top, foot: document.querySelector('.foot-bar').getBoundingClientRect(), y: scrollY })); ok(t + 'swipe: the search lies under it, at its place', await on('#recipeSearch') && Math.abs(s.find) < 1, s.find); ok(t + 'swipe: Cook stays at the foot', Math.abs(s.foot.bottom - 844) < 1 && s.foot.left > 60, JSON.stringify(s.foot)); }); ok(t + 'swipe: a short one stays', await on('#recipeView') && await clean());
+  await drag(200, 215, 600, 300); ok(t + 'swipe: scrolling is no swipe', await on('#recipeView') && await clean()); await drag(300, 60); ok(t + 'swipe: nor the other way', await on('#recipeView') && await clean());
+  await p.evaluate(() => scrollTo(0, 0)); await p.locator('[data-edit]').click(); await p.locator('#fTime').fill('99 min'); await p.evaluate(() => { document.activeElement.blur(); scrollTo(0, 200); }); await p.waitForTimeout(100);
+  await drag(60, 330, 300, 300, () => shot(p, t + 'swipe-form')); ok(t + 'swipe: from the middle of the form to the recipe', await on('#recipeView') && await clean() && !/99/.test(await p.locator('.time').textContent()));
+  await p.locator('#toastUndo').click(); ok(t + 'swipe: Undo brings back what was typed', await on('#recipeForm') && await p.locator('#fTime').inputValue() === '99 min');
+  await p.locator('#fTitle').focus(); await p.evaluate(() => scrollTo(0, 0)); const f = await p.locator('#fTitle').boundingBox(); await drag(60, 330, f.y + 20); ok(t + 'swipe: not in the field he types in', await on('#recipeForm')); await p.evaluate(() => document.activeElement.blur()); await drag(60, 330, 60); ok(t + 'swipe: but beside it', await on('#recipeView'));
+  await p.locator('[data-cook]').click(); await p.waitForTimeout(200); await drag(150, 380, 300); ok(t + 'swipe: a wipe over the step does nothing', await on('#cook')); await p.waitForTimeout(520); await p.locator('#cookNext').click(); await drag(8, 330, 300, 300, () => shot(p, t + 'swipe-cook')); ok(t + 'swipe: cooking closes from the edge', !await on('#cook') && await on('#recipeView') && await clean()); ok(t + 'swipe: and the cook is kept', /Step 2/.test(await p.locator('#goingAt').textContent()) && /Continue/.test(await p.locator('[data-cook]').textContent()));
+  await p.locator('[data-cook]').click(); await p.waitForTimeout(300); ok(t + 'swipe: it opens again in its place', await p.evaluate(() => document.querySelector('#cook').getBoundingClientRect().left) === 0); await p.locator('[data-cookx]').click(); await p.waitForTimeout(400);
+  await drag(60, 330); ok(t + 'swipe: a recipe back to its list, same place', await on('#recipeSearch') && await clean() && Math.abs(await p.evaluate(() => scrollY) - y0) < 2, await p.evaluate(() => scrollY) + ' ' + y0);
+  await drag(60, 330, 400, 400, () => shot(p, t + 'swipe-search')); ok(t + 'swipe: the search back to Home', await on('#recipesHome') && await clean()); await drag(60, 330); ok(t + 'swipe: Home stays', await on('#recipesHome') && await clean());
+  await p.locator('#newRecipe').click(); await p.evaluate(() => document.activeElement.blur()); await drag(60, 330, 60); ok(t + 'swipe: an empty new recipe goes without a word', await on('#recipesHome') && !await on('#toastUndo'));
+  await c.close();
+}
+const parts = (process.argv.slice(2).find((x) => !x.startsWith('--')) || 'cr,wk,320,short,steps,pc,offline,two,photo,photowk,swipe,swipewk').split(','), [cr, wk] = await Promise.all([chromium.launch(), webkit.launch()]), safe = (n, f) => parts.includes(n) && f().catch((e) => bad.push(n + ' ' + e.message.slice(0, 400)));
 await Promise.all([safe('cr', () => phone(cr, '')), safe('wk', () => phone(wk, 'wk-')),
   safe('320', async () => { const { p } = await open(cr, 320, 640); await sound(p, '320'); await shot(p, 's-home'); await look(p, 'parmigiana'); await sound(p, '320 search'); await p.locator('.row').first().click(); await sound(p, '320 recipe'); await shot(p, 's-recipe'); await p.locator('[data-back]').click(); await home(p); await p.locator('[data-tab=dough]').click(); await shot(p, 's-dough'); await sound(p, '320 dough'); }),
   safe('short', async () => { const { p } = await open(cr, 390, 664); await shot(p, 'short-home'); await look(p, 'beef and rice bowl'); await p.locator('.row').first().click(); await shot(p, 'short-recipe'); await p.locator('[data-cook]').click(); await p.locator('[data-start]').first().click(); await shot(p, 'short-cook'); await sound(p, 'short cook'); ok('short: the step is in sight', await p.evaluate(() => { const t = document.querySelector('.now-step').getBoundingClientRect(), n = document.querySelector('#cookNow').getBoundingClientRect(); return t.top >= n.top && t.bottom <= n.bottom + 1; })); }),
@@ -152,6 +174,7 @@ await Promise.all([safe('cr', () => phone(cr, '')), safe('wk', () => phone(wk, '
   safe('offline', async () => { const { p, off } = await open(cr, 390, 844, { sw: true }); await p.waitForFunction(() => navigator.serviceWorker.controller); let kept = 0; for (let k = 0; k < 60 && kept < FILES; k++) { await p.waitForTimeout(500); kept = await p.evaluate(async () => (await (await caches.open('kitchen_plates-3')).keys()).length); } ok('all ' + FILES + ' photos kept', kept === FILES, kept); await p.waitForTimeout(500); await off(true); await p.reload(); await p.waitForSelector('.card'); await p.waitForTimeout(1500); const no = await p.evaluate(async () => { const im = [...document.querySelectorAll('#recipesHome img, #foundList img')]; im.forEach((i) => { i.loading = 'eager'; }); await Promise.all(im.map((i) => i.decode().catch(() => {}))); return im.filter((i) => !i.naturalWidth).map((i) => i.src.slice(-20)); }); ok('offline: opens with its photos', !no.length, no.join()); ok('offline: says so', /Offline/.test(await p.locator('#syncPill').textContent())); await shot(p, 'offline'); }),
   // A photo of what he cooked: from the message after Done and from the recipe, on both phones, offline, deleted and back.
   safe('photo', () => snaps(cr, '')), safe('photowk', () => snaps(wk, 'wk-')),
+  safe('swipe', () => swipes(cr, '')), safe('swipewk', () => swipes(wk, 'wk-')),
   // Two phones: a new recipe shows on the other one; both change something while one is offline, nothing is lost.
   safe('two', async () => {
     const A = await open(cr, 390, 844), B = await open(cr, 390, 844, { hub: A.H });
