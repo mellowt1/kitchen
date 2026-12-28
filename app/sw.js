@@ -24,7 +24,7 @@ const FILES = [
 ];
 // The photos (6 MB) do not change with a version, so they are kept once instead of again with
 // every publish. A changed photo needs a new name here.
-const PLATES = 'kitchen_plates-2';
+const PLATES = 'kitchen_plates-3';
 const PHOTO = /\/photos\/(wide\/)?[a-z0-9]+\.webp$/;
 
 self.addEventListener('install', (e) => {

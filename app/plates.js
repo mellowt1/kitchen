@@ -57,7 +57,7 @@
     qmep757gxeks: { by: 'Joy D. Ganaden', lic: 'CC BY-SA 4.0', page: 'https://commons.wikimedia.org/wiki/File:Adobo_DSCF4391.jpg' },
     w1p5qv0veoch: { by: 'Horacio Cambeiro', lic: 'CC BY-SA 3.0', page: 'https://commons.wikimedia.org/wiki/File:Whole_pickled_cucumbers_on_a_white_plate.jpg' },
     ersm31f4tzkg: { by: 'Juan Emilio Prades Bel', lic: 'CC BY 4.0', page: 'https://commons.wikimedia.org/wiki/File:%22Pollo_al_Ast%22_cocinado_en_un_asador_rotatorio_(Espa%C3%B1a).jpg' },
-    vmtytl6eu3hy: { by: 'MiguelAlanCS', lic: 'CC BY-SA 4.0', page: 'https://commons.wikimedia.org/wiki/File:Secodecarnefrejoles.jpg' },
+    vmtytl6eu3hy: { by: 'MiguelAlanCS', lic: 'CC BY-SA 4.0', page: 'https://commons.wikimedia.org/wiki/File:Seco_de_carne.jpg' },
     uu4g1xkc9spb: { by: 'Maryte Peralta', lic: 'CC BY-SA 4.0', page: 'https://commons.wikimedia.org/wiki/File:Seco_de_Pollo.jpg' },
     xfo1mzz41l9a: { by: 'J. Miers - User: (WT-shared) Jtesla16 at wts wikivoyage', lic: 'CC BY-SA 3.0', page: 'https://commons.wikimedia.org/wiki/File:Locro_de_papa.jpg' },
     kke4y5rsvs9s: { by: 'Judgefloro', lic: 'CC0', page: 'https://commons.wikimedia.org/wiki/File:3133Campbell%27s_Chicken_Noodle_Soup_with_Chayote_and_Potatoes_05.jpg' },
