@@ -48,6 +48,7 @@ Both fonts are self-hosted (`app/fonts/`, OFL). 1rem is 17 px and follows the iP
 ## Pictures
 
 - `app/photos/<recipe id>.webp` is the round plate, `app/photos/wide/<recipe id>.webp` the card (860 x 456), with the credit in `app/plates.js` (free licences; the credit shows at the foot of the recipe).
+- His own photo of a dish, when he took one, stands in front of both (newest first; he can go back to the book photo). Offered in the message after Done, and by the camera on a recipe. His photos sit under "When you made it", with their day. They live on the Worker and the phone, never in this repo.
 - Without a photo the plate is drawn: one piece per ingredient, sized by weight, coloured by what it is (`--f-*`). Water, salt, pepper and oil are left out.
 
 ## Cooking: messy hands, steam, half your attention

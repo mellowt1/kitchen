@@ -165,7 +165,10 @@
     </div>
   </div>
 
-  <div id="toast" class="toast" role="status" hidden><span id="toastText"></span><button type="button" id="toastUndo" hidden>Undo</button></div>
+  <!-- The iPhone offers the camera and the photo library itself. -->
+  <input id="photoIn" type="file" accept="image/*" aria-label="A photo of this dish" tabindex="-1" hidden>
+
+  <div id="toast" class="toast" role="status" hidden><span id="toastText"></span><button type="button" id="toastPhoto" hidden>Photo</button><button type="button" id="toastUndo" hidden>Undo</button></div>
   <button type="button" id="syncPill" class="sync" hidden></button>
 </div>
 

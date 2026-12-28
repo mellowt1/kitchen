@@ -3,7 +3,8 @@
  * functions (the last ones return markup), no DOM.
  *
  *   PHOTOS   recipe id -> who took the picture, its licence and its page
- *            (photos/<id>.webp is the plate, photos/wide/<id>.webp the card)
+ *            (his own pictures are not here: they come from the Worker, see Photos in app.js;
+ *            photos/<id>.webp is the plate, photos/wide/<id>.webp the card)
  *   reveal   the pieces of a drawn plate (centre 80,80, radius 80)
  */
 (function (root) {
@@ -220,24 +221,31 @@
   const photoOf = (id) => (PHOTOS[id] ? `photos/${id}.webp` : '');
   const wideOf = (id) => (PHOTOS[id] && id !== 'pizza' ? `photos/wide/${id}.webp` : '');
 
-  // A dish on its plate: the photo, or the plate drawn from its ingredients when there is none.
-  function plateHtml(r) {
-    const src = photoOf(r.id);
-    return '<span class="plate">' + (src
+  // His own picture of a dish, when he took one: app.js sets this. A url, null when there is none,
+  // or '' while it is on its way (an empty plate, so the book photo does not flash by first).
+  const own = { of: () => null };
+  const EMPTY = '<span class="coming"></span>';
+
+  // A dish on its plate: his own photo, the book's, or the plate drawn from its ingredients.
+  function plateHtml(r, book) {
+    const mine = book ? null : own.of(r);
+    const src = mine === null ? photoOf(r.id) : mine;
+    return '<span class="plate">' + (mine === '' ? EMPTY : src
       ? `<img src="${src}" alt="" loading="lazy" decoding="async" draggable="false">`
       : `<svg viewBox="0 0 160 160" aria-hidden="true"><circle cx="80" cy="80" r="80" class="well"/>${reveal(r).map((x) => `<path d="${x.d}" style="fill:var(--f-${x.color})"/>`).join('')}</svg>`) + '</span>';
   }
 
   // The same dish as a wide picture; without a photo its drawn plate, in the middle.
   function wideHtml(r) {
-    const src = wideOf(r.id);
-    return '<span class="wide">' + (src ? `<img src="${src}" alt="" loading="lazy" decoding="async" draggable="false">` : plateHtml(r)) + '</span>';
+    const mine = own.of(r);
+    const src = mine === null ? wideOf(r.id) : mine;
+    return '<span class="wide">' + (mine === '' ? EMPTY : src ? `<img src="${src}" alt="" loading="lazy" decoding="async" draggable="false">` : plateHtml(r)) + '</span>';
   }
 
   // The plate that stands for a craving; any dish of it with a photo when this one is gone.
   const FACE = { Korean: 'jbladty502ky', Ecuadorian: 'uu4g1xkc9spb', Chicken: 'l77hdz0ej9eb', Beef: 'fz8uhazmzp9m', 'Rice bowl': 'qaovom4hqf6d', Soup: 'kke4y5rsvs9s', Pasta: 'y3fwddh9k0hf', Breakfast: 'x3cek6m2svne' };
   const faceOf = (name, list) => list.find((r) => r.id === FACE[name]) || list.find((r) => PHOTOS[r.id]) || list[0];
 
-  const api = { PHOTOS, colorOf, gramsOf, reveal, photoOf, wideOf, plateHtml, wideHtml, faceOf };
+  const api = { PHOTOS, own, colorOf, gramsOf, reveal, photoOf, wideOf, plateHtml, wideHtml, faceOf };
   root.KitchenPlates = api;
 })(self);

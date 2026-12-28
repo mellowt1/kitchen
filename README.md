@@ -29,7 +29,7 @@ The week plan and the shopping list went out on 23 December 2026. What was saved
 
 ## Photos
 
-`app/photos/<recipe id>.webp` (the plate) and `app/photos/wide/<recipe id>.webp` (the card), with the maker, licence and page in `app/plates.js`. A recipe without a photo gets a plate drawn from its ingredients. The phone keeps the photos in their own cache: when you replace one, raise `PLATES` in `app/sw.js`.
+`app/photos/<recipe id>.webp` (the plate) and `app/photos/wide/<recipe id>.webp` (the card), with the maker, licence and page in `app/plates.js`. A recipe without a photo gets a plate drawn from its ingredients. A photo Paul takes of a dish goes to the Worker (private, behind the kitchen code) and takes the place of the one here. The phone keeps the photos in their own cache: when you replace one, raise `PLATES` in `app/sw.js`.
 
 ## Adding recipes with Claude Code
 

@@ -243,6 +243,8 @@
       'play': '<path d="M8.5 5.5v13l10.5-6.5z" fill="currentColor"/>',
     // kit:end
   };
+  // A camera: the kit has none.
+  const CAMERA = '<svg data-art width="24" height="24" viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M4.5 7.5h3L9 5h6l1.500 2.500h3a1.500 1.500 0 0 1 1.500 1.500v8.500a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 17.500V9a1.500 1.500 0 0 1 1.500-1.500z"/><circle cx="12" cy="13" r="3.500"/></svg>';
   const kitSvg = (name, size, cls = 'ico') => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${KIT[name]}</svg>`;
 
   /* ---------- Sheet ---------- */
@@ -322,13 +324,13 @@
   // A dish first, then what goes with one; cooked most, then the ones with a photo.
   function inOrder(list) {
     const often = mostCooked(1000);
-    const place = (r) => { const i = often.indexOf(r); return (L.isMeal(r) ? 0 : 10000) + (i >= 0 ? i : P.wideOf(r.id) ? 2000 : 3000); };
+    const place = (r) => { const i = often.indexOf(r); return (L.isMeal(r) ? 0 : 10000) + (i >= 0 ? i : hasPicture(r) ? 2000 : 3000); };
     return list.map((r) => [place(r), r]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
   }
   // The same six all day, others tomorrow; spread over the alphabet, so names alike are not together.
   function somethingElse(all, not) {
     const day = Math.floor(Date.parse(today()) / 864e5);
-    const pool = all.filter((r) => !not.includes(r) && L.isMeal(r) && P.wideOf(r.id));
+    const pool = all.filter((r) => !not.includes(r) && L.isMeal(r) && hasPicture(r));
     const n = Math.min(6, pool.length);
     const far = Math.floor(pool.length / n);
     return Array.from({ length: n }, (_, i) => pool[(day + i * far) % pool.length]);
@@ -359,7 +361,7 @@
     $('chips').hidden = false;
     const groups = L.CRAVINGS.map((name) => [name, all.filter((r) => L.cravingsOf(r).includes(name))]).filter(([, list]) => list.length);
     if (picks.craving && !groups.some(([name]) => name === picks.craving)) picks.craving = '';
-    draw('cravings', groups.map(([name, list]) => `<button type="button" class="craving" data-craving="${name}">${P.plateHtml(P.faceOf(name, list))}<span>${name}</span></button>`).join(''));
+    draw('cravings', groups.map(([name, list]) => `<button type="button" class="craving" data-craving="${name}">${P.plateHtml(P.faceOf(name, list), true)}<span>${name}</span></button>`).join(''));
     for (const b of document.querySelectorAll('[data-craving]')) b.setAttribute('aria-pressed', String(b.dataset.craving === picks.craving));
     for (const b of document.querySelectorAll('[data-max]')) b.setAttribute('aria-pressed', String(Number(b.dataset.max) === picks.max));
     document.querySelector('[data-veg]').setAttribute('aria-pressed', String(picks.veg));
@@ -446,11 +448,12 @@
     const factor = n / r.servings;
     const at = stepAt.has(r.id) ? stepAt.get(r.id) : -1;
     const name = L.shortTitle(r.title);
-    const by = P.PHOTOS[r.id];
+    const mine = photosOf(r.id);
+    const by = shownPhoto(r.id) ? null : P.PHOTOS[r.id];
     const going = begun() && cooking.id === r.id;
     const time = timeText(r);
     const sub = subText(r, r.veg ? 'vegetarian' : '');
-    const html = `<div class="top-bar"><button type="button" class="round" data-back aria-label="Back">${kitSvg('chev-left', 24)}</button><button type="button" class="round" data-edit aria-label="Edit recipe">${kitSvg('edit', 22)}</button></div>`
+    const html = `<div class="top-bar"><button type="button" class="round" data-back aria-label="Back">${kitSvg('chev-left', 24)}</button><span class="top-acts"><button type="button" class="round" data-photo aria-label="Add a photo of this dish">${CAMERA}</button><button type="button" class="round" data-edit aria-label="Edit recipe">${kitSvg('edit', 22)}</button></span></div>`
       + `<header class="top"><span class="big">${plateHtml(r)}</span><h1>${esc(name)}</h1>${sub ? `<p class="when">${esc(sub)}</p>` : ''}`
       + `<div class="facts"><span class="time">${time ? kitSvg('clock', 22) + esc(time) : ''}</span>${stepperHtml(n, ['serving', 'servings'], 'data-rsrv')}</div></header>`
       + '<div class="two">'
@@ -459,6 +462,7 @@
       + (r.steps.length ? `<section class="part"><h2 class="sr">Steps</h2><ol class="steps">${r.steps.map((s, i) => `<li class="${i === at ? 'at' : i < at ? 'past' : ''}" data-step="${i}" role="button" tabindex="0"${i === at ? ' aria-current="step"' : ''}><span class="n">${i + 1}</span><span>${partsHtml(r, i, factor)}</span></li>`).join('')}</ol></section>` : '')
       + '</div>'
       + (r.notes ? `<section class="part"><div class="part-head"><h2>Notes</h2></div><p class="notes">${esc(r.notes)}</p></section>` : '')
+      + (mine.length ? `<section class="part"><div class="part-head"><h2>When you made it</h2></div><ul class="shots">${mine.map((p) => `<li><button type="button" class="shot" data-shot="${p.id}">${shotHtml(p)}<span>${esc(photoDay(p))}</span></button></li>`).join('')}</ul></section>` : '')
       + '<footer class="foot">'
       + (by ? `<p>Photo: <a href="${esc(by.page)}" target="_blank" rel="noreferrer">${esc(by.by)}</a>, ${esc(by.lic)}</p>` : '')
       + (confirmDelete
@@ -491,6 +495,8 @@
     if (on('[data-step]')) { markStep(r, Number(on('[data-step]').dataset.step), false); return; }
     if (on('[data-cook]')) { openCook(r); return; }
     if (on('[data-edit]')) { openForm(r.id); return; }
+    if (on('[data-photo]')) { takePhoto(r.id); return; }
+    if (on('[data-shot]')) { openPhoto(on('[data-shot]').dataset.shot); return; }
     if (on('[data-del]')) { confirmDelete = true; renderRecipeView(r); refocus('[data-delno]'); return; }
     if (on('[data-delno]')) { confirmDelete = false; renderRecipeView(r); refocus('[data-del]'); return; }
     if (on('[data-delyes]')) deleteRecipe(r);
@@ -518,6 +524,8 @@
         ops.push(upsertOp('day', { id: d.id, kind: 'text', recipeId: null, text: r.title.slice(0, 200), servings: d.servings || null }));
       }
     }
+    const mine = photosOf(r.id);
+    for (const p of mine) ops.push(deleteOp('photo', p.id));
     ops.push(deleteOp('recipe', r.id));
     openRecipe = null;
     confirmDelete = false;
@@ -525,7 +533,10 @@
     enqueue(ops);
     recipeScreen(from);
     // Undo puts the recipe and its days back with fresh stamps, which beat the delete on the Worker.
-    toast(`Deleted ${L.shortTitle(r.title)}.`, () => enqueue([upsertOp('recipe', r), ...prevDays.map((d) => upsertOp('day', d))]));
+    toast(`Deleted ${L.shortTitle(r.title)}.`, () => {
+      sendLater(mine.map((p) => p.id));
+      enqueue([upsertOp('recipe', r), ...prevDays.map((d) => upsertOp('day', d)), ...mine.map((p) => upsertOp('photo', p))]);
+    });
   }
 
   /* ---------- Cook: the step you are on is dark and large, the ones around it wait in grey ---------- */
@@ -713,12 +724,167 @@
     const cook = cooking; // Undo brings back the step and its timers too
     setCooking(null);
     closeCook();
-    if (was && was.recipeId !== r.id) { toast('Done.', () => { setCooking(cook); openCook(r); }); return; }
+    if (was && was.recipeId !== r.id) { toast('Done.', () => { setCooking(cook); openCook(r); }, r.id); return; }
     const tickId = day.slice(0, day.indexOf(':')) + '|c:' + day.slice(day.indexOf(':') + 1);
     const ops = [upsertOp('tick', { id: tickId, on: true })];
     if (!was) ops.push(upsertOp('day', { id: day, kind: 'recipe', recipeId: r.id, text: '', servings: servingsOf(r) }));
     enqueue(ops);
-    toast('Marked as cooked.', () => { enqueue([deleteOp('tick', tickId), ...(was ? [] : [deleteOp('day', day)])]); setCooking(cook); openCook(r); });
+    // The third thing it offers is a photo, while the plate is still full.
+    toast('Cooked.', () => { enqueue([deleteOp('tick', tickId), ...(was ? [] : [deleteOp('day', day)])]); setCooking(cook); openCook(r); }, r.id);
+  }
+
+  /* ---------- Photos of what he made ---------- */
+  /* A record per photo ({ id, recipeId, day, shown }) goes through the queue like everything else;
+   * the dish shows the one with the newest shown, or its book photo when all are 0. The picture is a
+   * JPEG of its own on the Worker, sent once its record is there, and kept on this phone in a cache,
+   * so it shows at once, offline too, and waits here until it is sent. */
+  const PIX = 'kitchen_mine';
+  const PIX_SIDE = 1400; // px, the long side: sharp on the plate, about 300 kB
+  const pixKey = (id) => new URL('mine/' + id, location.href.split(/[?#]/)[0]).href;
+  const pix = new Map(); // id -> { url } once it is here, { url: '', off } while on its way or when it did not come
+  const toSend = new Set(Array.isArray(store.get('kitchen.photos')) ? store.get('kitchen.photos') : []);
+  const keepToSend = () => store.set('kitchen.photos', [...toSend]);
+  function sendLater(ids) { for (const id of ids) toSend.add(id); keepToSend(); }
+
+  const photoRec = (id) => db[keyOf('photo', id)];
+  const photosOf = (rid) => Object.values(db).filter((p) => p.type === 'photo' && p.recipeId === rid)
+    .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : (a.id < b.id ? 1 : -1)));
+  const shownPhoto = (rid) => photosOf(rid).filter((p) => p.shown > 0).sort((a, b) => b.shown - a.shown)[0];
+  const hasPicture = (r) => !!P.wideOf(r.id) || !!shownPhoto(r.id);
+  const photoDay = (p) => {
+    const d = new Date(p.day + 'T12:00:00');
+    return d.toLocaleDateString('en-GB', Object.assign({ day: 'numeric', month: 'short' }, p.day.slice(0, 4) === today().slice(0, 4) ? {} : { year: 'numeric' }));
+  };
+
+  async function cachedPix(id) {
+    try { const hit = await (await caches.open(PIX)).match(pixKey(id)); return hit ? await hit.blob() : null; } catch (e) { return null; }
+  }
+  async function cachePix(id, blob) {
+    try { await (await caches.open(PIX)).put(pixKey(id), new Response(blob, { headers: { 'Content-Type': 'image/jpeg' } })); return true; } catch (e) { return false; }
+  }
+  // Its url; '' while it is on its way; null when it could not be had (it is tried again later).
+  function pixUrl(id) {
+    const p = pix.get(id);
+    if (p) return p.off ? null : p.url;
+    pix.set(id, { url: '' });
+    (async () => {
+      let blob = await cachedPix(id);
+      if (!blob && navigator.onLine) {
+        const r = await fetch(API + '/api/kitchen/' + code + '/photo/' + id).catch(() => null);
+        if (r && r.ok) { blob = await r.blob().catch(() => null); if (blob) await cachePix(id, blob); }
+      }
+      pix.set(id, blob ? { url: URL.createObjectURL(blob), blob } : { url: '', off: Date.now() });
+      renderRecipes();
+      if (sheet && sheet.kind === 'photo' && sheet.id === id) drawPhoto();
+    })();
+    return '';
+  }
+  P.own.of = (r) => { const p = shownPhoto(r.id); return p ? pixUrl(p.id) : null; };
+  const shotHtml = (p) => { const src = pixUrl(p.id); return `<span class="wide">${src ? `<img src="${src}" alt="" decoding="async" draggable="false">` : ''}</span>`; };
+
+  // The pictures whose record the Worker has; tried again with every sync until they are there.
+  let sending = false;
+  async function sendPhotos() {
+    // Ones that did not come (sent by the other phone a moment ago, or no signal): asked again, once a minute.
+    const again = [...pix].filter(([id, p]) => p.off && Date.now() - p.off > 60000 && photoRec(id));
+    for (const [id] of again) pix.delete(id);
+    if (again.length) renderRecipes();
+    if (sending || !toSend.size || !navigator.onLine) return;
+    sending = true;
+    try {
+      for (const id of [...toSend]) {
+        if (st.queue.length) break; // records first
+        if (!photoRec(id)) { toSend.delete(id); continue; }
+        const blob = (pix.get(id) || {}).blob || await cachedPix(id);
+        if (!blob) { toSend.delete(id); continue; }
+        const { r } = await ask(API + '/api/kitchen/' + code + '/photo/' + id, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: await blob.arrayBuffer() }, 60000);
+        if (r.ok || r.status === 413 || r.status === 400) toSend.delete(id);
+        else break;
+      }
+    } catch (e) { /* no network: the next sync tries again */ } finally {
+      sending = false;
+      keepToSend();
+    }
+  }
+  // Pictures of photos deleted for good leave this phone too, a while after the start.
+  setTimeout(async () => {
+    if (notYet() || st.queue.length) return;
+    try {
+      const c = await caches.open(PIX);
+      for (const k of await c.keys()) { const id = k.url.split('/').pop(); if (!photoRec(id) && !toSend.has(id)) await c.delete(k); }
+    } catch (e) { /* no caches here */ }
+  }, 20000);
+
+  // Smaller, and drawn anew: what the camera wrote beside it (where it was taken) does not come along.
+  async function shrink(file) {
+    const src = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      const k = Math.min(1, PIX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * k);
+      c.height = Math.round(img.naturalHeight * k);
+      const g = c.getContext('2d');
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(img, 0, 0, c.width, c.height);
+      for (const q of [0.82, 0.6, 0.4]) {
+        const b = await new Promise((done) => c.toBlob(done, 'image/jpeg', q));
+        if (b && b.size < 1400000) return b;
+      }
+      return null;
+    } catch (e) { return null; } finally { URL.revokeObjectURL(src); }
+  }
+
+  let photoFor = null; // the recipe the camera is open for
+  function takePhoto(rid) {
+    photoFor = rid;
+    $('photoIn').value = '';
+    $('photoIn').click();
+  }
+  async function addPhoto(file) {
+    const rid = photoFor;
+    if (!file || !recipe(rid)) { photoFor = null; return; }
+    const blob = await shrink(file);
+    if (!blob) { photoFor = null; toast('That picture could not be read.'); return; }
+    const id = newId();
+    const kept = await cachePix(id, blob);
+    pix.set(id, { url: URL.createObjectURL(blob), blob });
+    sendLater([id]);
+    photoFor = null;
+    Views.view('photo:add');
+    enqueue([upsertOp('photo', { id, recipeId: rid, day: today(), shown: Date.now() })]);
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    if (openRecipe === rid) window.scrollTo({ top: 0 });
+    toast(kept || navigator.onLine ? 'Photo saved.' : 'Keep the app open until you are online: the photo waits here.', () => enqueue([deleteOp('photo', id)]));
+  }
+
+  // One photo, large: show it on the dish or not, or delete it.
+  function photoSheetHtml(p) {
+    const src = pixUrl(p.id);
+    const on = (shownPhoto(p.recipeId) || {}).id === p.id;
+    return sheetHead(photoDay(p))
+      + (src ? `<img class="shot-big" src="${src}" alt="${esc(L.shortTitle((recipe(p.recipeId) || { title: '' }).title))}, ${esc(photoDay(p))}">` : `<p class="none">${src === '' ? 'One moment.' : 'This photo is not on this phone yet.'}</p>`)
+      + `<div class="actions"><button type="button" class="btn btn-soft grow" ${on ? 'data-pbook' : 'data-pshow'}>${on ? 'Use the old picture' : 'Show it on the dish'}</button><button type="button" class="btn btn-soft" data-pdel>Delete</button></div>`;
+  }
+  const drawPhoto = () => { const p = photoRec(sheet.id); if (p) $('sheetBody').innerHTML = photoSheetHtml(p); else closeSheet(); };
+  function openPhoto(id) {
+    const p = photoRec(id);
+    if (p) openSheet({ kind: 'photo', id }, photoSheetHtml(p));
+  }
+  function photoSheetAction(e) {
+    const on = (sel) => e.target.closest(sel);
+    const p = photoRec(sheet.id);
+    if (!p) return;
+    if (on('[data-pshow]')) enqueue([upsertOp('photo', Object.assign({}, p, { shown: Date.now() }))]);
+    else if (on('[data-pbook]')) enqueue(photosOf(p.recipeId).filter((x) => x.shown).map((x) => upsertOp('photo', Object.assign({}, x, { shown: 0 }))));
+    else if (on('[data-pdel]')) {
+      enqueue([deleteOp('photo', p.id)]);
+      toast('Photo deleted.', () => { sendLater([p.id]); enqueue([upsertOp('photo', p)]); });
+    } else return;
+    closeSheet();
+    window.scrollTo({ top: 0 });
   }
 
   /* ---------- Recipe form ---------- */
@@ -958,15 +1124,18 @@
   let toastTimer = 0;
   let undoFn = null;
   let toastOut = 0;
-  function toast(text, undo) {
+  let toastDish = null; // the recipe it offers a photo of
+  function toast(text, undo, dish) {
     $('toastText').textContent = text;
     undoFn = undo || null;
+    toastDish = dish || null;
     $('toastUndo').hidden = !undo;
+    $('toastPhoto').hidden = !dish;
     clearTimeout(toastOut);
     $('toast').classList.remove('closing');
     $('toast').hidden = false;
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(hideToast, undo ? TOAST_MS + 1500 : TOAST_MS);
+    toastTimer = setTimeout(hideToast, dish ? 12000 : undo ? TOAST_MS + 1500 : TOAST_MS); // a photo: time to pick the phone up
   }
   function hideToast() {
     undoFn = null;
@@ -993,9 +1162,9 @@
 
   // One request with its answer read, given up after NET_MS: without a limit a request that
   // never gets its answer leaves inflight or polling set, and nothing is sent or fetched again.
-  async function ask(url, init) {
+  async function ask(url, init, ms = NET_MS) {
     const stop = new AbortController();
-    const timer = setTimeout(() => stop.abort(), NET_MS);
+    const timer = setTimeout(() => stop.abort(), ms);
     try {
       const r = await fetch(url, Object.assign({ signal: stop.signal }, init));
       // An answer cut off by the limit is no answer; one that is not JSON is read as none.
@@ -1198,6 +1367,7 @@
   function settle() {
     if (trouble) setNet('synced');
     else setNet('idle');
+    sendPhotos();
   }
 
   let pillTimer = 0;
@@ -1209,7 +1379,7 @@
     pill.classList.toggle('bad', s === 'error' || no > 0);
     if (s === 'offline' || s === 'error') trouble = true;
     if (s === 'offline') {
-      const n = st.queue.length;
+      const n = st.queue.length + [...toSend].filter((id) => photoRec(id) && !st.queue.some((o) => opKey(o) === keyOf('photo', id))).length;
       pill.textContent = no ? `Offline. ${plural(no, 'change', 'changes')} not saved, tap to see` : n ? `Offline, ${plural(n, 'change', 'changes')} waiting` : 'Offline';
       pill.hidden = false;
     } else if (s === 'error') {
@@ -1245,6 +1415,7 @@
     if (o.type === 'extra') return (del ? 'Removing ' : '') + (it.text || was.text || 'a shopping item');
     if (o.type === 'dough') return 'The dough settings';
     if (o.type === 'staple') return 'An Always have item';
+    if (o.type === 'photo') return del ? 'Deleting a photo' : 'A photo';
     if (o.type === 'tick') return 'A tick';
     try {
       const meal = String(it.id).split(':')[3] || 'dinner';
@@ -1317,6 +1488,7 @@
     if (e.target.closest('[data-close]')) { closeSheet(); return; }
     if (e.target.closest('[data-ing]')) { tapIngredient(recipe(cooking.id), e.target.closest('[data-ing]')); return; }
     if (sheet && sheet.kind === 'refused') refusedSheetAction(e);
+    if (sheet && sheet.kind === 'photo') photoSheetAction(e);
   });
   document.addEventListener('keydown', (e) => {
     if (!$('cook').hidden && !sheet) {
@@ -1436,6 +1608,9 @@
 
   $('v-dough').addEventListener('click', doughAction);
   $('dGf').addEventListener('change', (e) => setDough({ gf: e.target.checked }));
+  $('toastPhoto').addEventListener('click', () => { const id = toastDish; hideToast(); if (id && recipe(id)) takePhoto(id); });
+  $('photoIn').addEventListener('change', () => addPhoto($('photoIn').files[0]));
+  $('photoIn').addEventListener('cancel', () => { photoFor = null; });
   $('toastUndo').addEventListener('click', () => { const f = undoFn; hideToast(); if (f) f(); });
   // Trouble sending: try again. Something refused: show it (trying again would change nothing).
   $('syncPill').addEventListener('click', () => {
@@ -1480,7 +1655,7 @@
    * no recipe being written, read or cooked, no timer running, no sheet open, nothing typed
    * in a field, no Undo on offer. Otherwise it looks again each time the app is put away. */
   const atRest = () => editing === undefined && openRecipe === null && screen === 'home' && !sheet && $('cook').hidden && !undoFn
-    && !cooking
+    && !cooking && photoFor === null
     && !$('findRecipe').value.trim()
     && !(document.activeElement && document.activeElement.matches('input:not([type="checkbox"]), textarea, select'));
   let newVersion = false; // a new worker has taken over; this page still runs the old files
