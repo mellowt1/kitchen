@@ -46,6 +46,10 @@ Paul picked this look on 28 Dec 2026: choosing works as in Uber Eats, a recipe a
 
 Both fonts are self-hosted (`app/fonts/`, OFL). 1rem is 17 px and follows the iPhone's text size. Numbers are tabular.
 
+## The app icon
+
+"Kit / chen" in two lines, white on the one red, nothing else (Paul's pick, 28 Dec 2026). Hanken Grotesk 800 as outlines in `app/icons/icon.svg`; `npm run icons` draws the sizes. When it changes, raise `?v=` in `index.html` and the manifest.
+
 ## Pictures
 
 - `app/photos/<recipe id>.webp` is the round plate, `app/photos/wide/<recipe id>.webp` the card (860 x 456), with the credit in `app/plates.js` (free licences; the credit shows at the foot of the recipe).

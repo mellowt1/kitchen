@@ -14,7 +14,7 @@ The kitchen has its **own** code (`KITCHEN_CODE` in the Worker), not the to-do's
 
 ## On the iPhone
 
-Open the link in Safari, tap Share, then **Add to Home Screen**. It opens full screen with the pizza icon and works offline: the last copy and any changes are kept on the phone.
+Open the link in Safari, tap Share, then **Add to Home Screen**. It opens full screen with its icon ("Kit / chen", white on red) and works offline: the last copy and any changes are kept on the phone.
 
 Keep your own copy of the link and QR in a `my-link.local.txt` / `.png` next to this README; `*.local.*` files are never committed.
 
